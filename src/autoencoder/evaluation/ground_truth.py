@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from autoencoder.data.ingestion import read_parquet_robust
+from autoencoder.data.ingestion import apply_run_status_filter, read_parquet_robust
 
 logger = logging.getLogger(__name__)
 
@@ -246,6 +246,7 @@ def load_window_ground_truth(
     timestamp_column: str = "timestamp",
     rule_to_sensors: dict[str, list[str]] | None = None,
     valid_sensors: frozenset[str] | None = None,
+    run_status: dict | None = None,
 ) -> WindowGroundTruth:
     """Chunk a combined + event-labels parquet pair into fixed-size windows.
 
@@ -272,8 +273,16 @@ def load_window_ground_truth(
             see expand_sensors()'s docstring. Ignored when rule_to_sensors
             is None (the event file's own `sensors` column already only
             ever contains this equipment's own sensor names).
+        run_status: {"column", "running_value"} as saved in the model's
+            training_metadata.json (see ingestion.apply_run_status_filter).
+            Must match what training used: window ids are row positions
+            AFTER the run-status filter, so the combined file is filtered
+            the same way before chunking. Events on stopped rows then have
+            no matching row and are dropped (logged as unmatched).
     """
     combined = read_parquet_robust(combined_parquet_path)
+    if run_status is not None:
+        combined, _ = apply_run_status_filter(combined, run_status)
     if timestamp_column in combined.columns:
         combined = combined.set_index(timestamp_column)
     missing = [c for c in REQUIRED_COMBINED_COLUMNS if c not in combined.columns]
@@ -424,6 +433,7 @@ def compute_split_node_coverage(
     split_window_ids: dict[str, list[int]],
     window_size: int = 120,
     timestamp_column: str = "timestamp",
+    run_status: dict | None = None,
 ) -> dict:
     """For each split (train/val/test), count how many distinct active nodes
     (events) fall inside it -- an event "falls fully" in a split if every
@@ -435,8 +445,11 @@ def compute_split_node_coverage(
     Args:
         split_window_ids: e.g. the "train"/"val"/"test" lists from a
             training run's artefacts/split_window_ids.json.
+        run_status: same as load_window_ground_truth's -- must match training.
     """
     full_combined = read_parquet_robust(combined_parquet_path)
+    if run_status is not None:
+        full_combined, _ = apply_run_status_filter(full_combined, run_status)
     if timestamp_column in full_combined.columns:
         full_timestamps = pd.Index(full_combined[timestamp_column])
     else:

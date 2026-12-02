@@ -50,3 +50,6 @@ output*/
 notebooks/labeling_build/
 logs/
 viz/
+
+# Local secrets (API keys) -- never commit
+.env

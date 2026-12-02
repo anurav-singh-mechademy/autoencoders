@@ -250,3 +250,47 @@ class TestConstructWindowsWithMetadata:
         assert "window_id" in w
         assert w["window_id"] == 0
         assert w["data"].shape == (WINDOW_ROWS, len(sensor_columns))
+
+
+class TestComputeGapStraddlingWindows:
+    def test_flags_only_windows_containing_a_long_gap(self):
+        from autoencoder.data.preprocessing import compute_gap_straddling_windows
+
+        ts = pd.date_range("2026-01-01", periods=12, freq="15s").tolist()
+        ts = ts[:6] + [t + pd.Timedelta(hours=5) for t in ts[6:]]  # stop between rows 5 and 6
+        df = pd.DataFrame({"timestamp": ts, "x": range(12)})
+        # window_size=4 -> windows [0-3], [4-7] (contains the gap), [8-11]
+        flags = compute_gap_straddling_windows(df, window_size=4, max_gap_minutes=30)
+        assert flags.tolist() == [False, True, False]
+
+
+class TestRemoveLowSpreadColumns:
+    def _df(self):
+        rng = np.random.default_rng(0)
+        n = 5000
+        return pd.DataFrame({
+            "flow_m3s": 0.058 + 0.003 * rng.standard_normal(n),   # tiny variance, real signal
+            "constant": np.full(n, 42.0),
+            "status_bit": rng.integers(0, 2, n).astype(float),
+            "quantised_3_levels": rng.choice([0.762, 1.016, 1.27], n),
+            "mostly_flat_one_glitch": np.r_[np.full(n - 1, 5.0), 500.0],
+        })
+
+    def test_unit_independent(self):
+        from autoencoder.data.preprocessing import compute_spread_steps
+        x = self._df()["flow_m3s"].to_numpy()
+        assert compute_spread_steps(x) == pytest.approx(compute_spread_steps(x * 3600), rel=1e-6)
+
+    def test_keeps_small_unit_signal_drops_dead_columns(self):
+        from autoencoder.data.preprocessing import remove_low_spread_columns
+        df = self._df()
+        result = remove_low_spread_columns(df, list(df.columns))
+        assert set(result.removed_columns) == {"constant", "status_bit", "mostly_flat_one_glitch"}
+        assert set(result.kept_columns) == {"flow_m3s", "quantised_3_levels"}
+
+    def test_nan_tolerant(self):
+        from autoencoder.data.preprocessing import compute_spread_steps
+        x = self._df()["flow_m3s"].to_numpy().copy()
+        x[::10] = np.nan
+        assert compute_spread_steps(x) > 100
+        assert compute_spread_steps(np.full(10, np.nan)) == 0.0

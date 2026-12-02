@@ -28,6 +28,7 @@ class TrainConfig:
     n_sensors: int
     latent_dim: int         # picked via architecture.pick_latent_dim() (PCA-based) by the caller
     max_hidden_layers: int = 3  # caps encoder/decoder depth -- see architecture.compute_hidden_widths
+    hidden_widths: list[int] | None = None  # overrides compute_hidden_widths entirely when given
     dropout: float = 0.2
     lr: float = 1e-3
     weight_decay: float = 1e-5
@@ -127,6 +128,7 @@ def train_model(
         latent_dim=config.latent_dim,
         dropout=config.dropout,
         max_hidden_layers=config.max_hidden_layers,
+        hidden_widths=config.hidden_widths,
     ).to(device)
 
     optimizer = Adam(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)

@@ -15,6 +15,9 @@ data:
   frequency_seconds: 15
   window_rows: 120            # 30 minutes = 120 rows at 15-sec intervals
   timestamp_column: "timestamp"
+  run_status:                  # rows with P921A-PUCE-RS-OP != 1 (or null) are dropped before any cleaning
+    column: "P921A-PUCE-RS-OP"
+    running_value: 1
   exclude_columns:
     - "active_node_ids"
     - "n_active_nodes"

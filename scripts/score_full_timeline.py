@@ -12,8 +12,14 @@ split (--split, default "test") per artefacts/split_window_ids.json (see
 main.py's step_train). It saves a window-scores table keyed by
 window_id/window_start/window_end so it can be joined against ground truth
 resampled the same way (see autoencoder.evaluation.ground_truth) -- both are
-a deterministic function of (file, window_size), so a plain integer
-window_id join is safe.
+a deterministic function of (file, run-status filter, window_size), so a
+plain integer window_id join is safe as long as both apply the run-status
+filter saved in the model's training_metadata.json (this script does so
+automatically).
+
+Also writes an events table next to --output (<stem>_events.<ext>): one row
+per block of consecutive non-green windows (see
+autoencoder.alerting.episodes.extract_nongreen_events).
 
 Usage:
     python scripts/score_full_timeline.py \\
@@ -34,11 +40,12 @@ import numpy as np
 import pandas as pd
 
 from autoencoder.logging_config import setup_logging
-from autoencoder.data.ingestion import read_parquet_robust
+from autoencoder.data.ingestion import apply_run_status_filter, read_parquet_robust
 from autoencoder.data.preprocessing import construct_windows_with_metadata
 from autoencoder.artefacts.serialisation import load_artefacts
 from autoencoder.inference.pipeline import infer_window
 from autoencoder.alerting.zones import classify_zone
+from autoencoder.alerting.episodes import extract_nongreen_events
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -141,6 +148,11 @@ def main():
     parser.add_argument("--max-null-pct", type=float, default=5.0)
     parser.add_argument("--max-consecutive-nulls", type=int, default=3)
     parser.add_argument("--max-null-dominant-sensor-pct", type=float, default=30.0)
+    parser.add_argument(
+        "--event-max-gap-minutes", type=float, default=None,
+        help="Split an event where consecutive windows are further apart than this (e.g. across a "
+             "run-status stop). Default: one window's duration.",
+    )
     args = parser.parse_args()
 
     model, scaler, thresholds, metadata, _, sensor_baselines = load_artefacts(args.model_dir)
@@ -155,6 +167,34 @@ def main():
 
     df = _load_timestamped_data(args.data, args.timestamp_column)
     logger.info("Loaded %d rows, %d columns from %s", len(df), len(df.columns), args.data)
+
+    # Same run-status filter as training -- window ids are row positions
+    # AFTER it, so skipping it would misalign every id in --split-ids.
+    if "run_status" in metadata:
+        df, _ = apply_run_status_filter(df, metadata["run_status"])
+    else:
+        logger.warning(
+            "No run_status in %s/training_metadata.json (model predates the run-status filter) -- "
+            "scoring the unfiltered file.", args.model_dir,
+        )
+
+    # Same +/-inf guard as main.py's step_clean -- this script reloads the
+    # raw file independently rather than reusing step_clean's already
+    # -cleaned df, so it needs its own copy of the fix. Without it,
+    # scaler.transform() aborts on any window whose raw historian glitch
+    # (a real, if rare, event on some equipment) lands in the requested
+    # split -- verified this crashing 5ST901B's test split under one
+    # ablation arm whose different (scaler-dependent) regime clustering
+    # happened to route an inf-containing row into test instead of train.
+    numeric_cols = df.select_dtypes(include=[np.number]).columns
+    n_inf = int(np.isinf(df[numeric_cols].to_numpy()).sum())
+    if n_inf:
+        inf_cols = [c for c in numeric_cols if np.isinf(df[c].to_numpy()).any()]
+        logger.warning(
+            "Found %d infinite value(s) in raw data across %d column(s) (%s) -- replacing with NaN.",
+            n_inf, len(inf_cols), inf_cols,
+        )
+        df[numeric_cols] = df[numeric_cols].replace([np.inf, -np.inf], np.nan)
 
     windows = construct_windows_with_metadata(
         df, window_size=args.window_rows, timestamp_column=args.timestamp_column, sensor_columns=sensor_columns,
@@ -200,6 +240,21 @@ def main():
         out_df["masked_sensors"] = out_df["masked_sensors"].map(",".join)
         out_df.to_csv(args.output, index=False)
     logger.info("Saved window scores to %s", args.output)
+
+    window_minutes = args.window_rows * metadata.get("frequency_seconds", 15) / 60
+    max_gap = args.event_max_gap_minutes if args.event_max_gap_minutes is not None else window_minutes
+    events = extract_nongreen_events(pd.DataFrame(records), max_gap=pd.Timedelta(minutes=max_gap))
+    out_path = Path(args.output)
+    events_path = out_path.with_name(f"{out_path.stem}_events{out_path.suffix}")
+    if out_path.suffix == ".parquet":
+        events.to_parquet(events_path, index=False)
+    else:
+        events.assign(top_sensors=events["top_sensors"].map(",".join)).to_csv(events_path, index=False)
+    n_nongreen = int(pd.Series([r["zone"] for r in records]).isin(["yellow", "red"]).sum())
+    logger.info(
+        "%d non-green windows grouped into %d events (split on gaps > %g min) -> %s",
+        n_nongreen, len(events), max_gap, events_path,
+    )
 
 
 if __name__ == "__main__":

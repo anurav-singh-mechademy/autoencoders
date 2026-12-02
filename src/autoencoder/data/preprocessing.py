@@ -25,6 +25,78 @@ class ColumnFilterResult:
     variances: dict[str, float]
 
 
+def compute_spread_steps(
+    values: np.ndarray,
+    spread_percentiles: tuple[float, float] = (0.5, 99.5),
+) -> float:
+    """How many of its own resolution steps a sensor's bulk range spans.
+
+    spread     = P_hi - P_lo of the sensor's values (NaN ignored);
+    resolution = median gap between consecutive DISTINCT values inside
+                 [P_lo, P_hi] -- the sensor's effective quantisation step
+                 (0.254 for a 0.254-step vibration probe, ~1e-6 or smaller
+                 for an analogue signal);
+    steps      = spread / resolution.
+
+    Both spread and resolution are in the sensor's own units, so the ratio
+    is unit-free: a flow logged in m^3/s and the same flow in m^3/h give
+    the same answer. Constant (or constant-in-bulk) sensors give 0, a 0/1
+    status bit gives 1, an analogue signal gives a very large number.
+    Percentiles (not min/max) keep a single glitch from making a dead
+    sensor look alive; widen them to keep sensors whose only movement is
+    rare excursions.
+    """
+    x = np.asarray(values, dtype=float)
+    x = x[np.isfinite(x)]
+    if x.size == 0:
+        return 0.0
+    lo, hi = np.percentile(x, spread_percentiles)
+    spread = hi - lo
+    if spread <= 0:
+        return 0.0
+    levels = np.unique(x[(x >= lo) & (x <= hi)])
+    gaps = np.diff(levels)
+    gaps = gaps[gaps > 0]
+    if gaps.size == 0:
+        return 0.0
+    return float(spread / np.median(gaps))
+
+
+def remove_low_spread_columns(
+    df: pd.DataFrame,
+    sensor_columns: list[str],
+    min_spread_steps: float = 2.0,
+    spread_percentiles: tuple[float, float] = (0.5, 99.5),
+) -> ColumnFilterResult:
+    """Remove sensor columns whose bulk range spans fewer than
+    min_spread_steps of their own resolution (see compute_spread_steps).
+
+    Unit-independent replacement for remove_low_variance_columns: an
+    absolute variance cutoff depends on the units a tag is logged in
+    (verified: feed flow 5FIT9401A in m^3/s has variance 8.5e-6 and was
+    dropped by the 1e-5 cutoff despite varying ~5% around its median,
+    while the same flow in m^3/h would have variance ~110). This instead
+    asks whether the sensor moves by more than its own measurement
+    resolution. Default min_spread_steps=2 drops constant / constant-in
+    -bulk sensors (0 steps) and two-level status bits (1 step), and keeps
+    anything with three or more levels in its bulk range.
+
+    The returned ColumnFilterResult's `variances` field holds the per
+    -column step counts.
+    """
+    steps = {c: compute_spread_steps(df[c].to_numpy(), spread_percentiles) for c in sensor_columns}
+    low = [c for c in sensor_columns if steps[c] < min_spread_steps]
+    kept = [c for c in sensor_columns if c not in low]
+
+    logger.info(
+        "Low-spread filter: removed %d / %d columns (bulk P%g-P%g range < %g resolution steps). Removed: %s",
+        len(low), len(sensor_columns), spread_percentiles[0], spread_percentiles[1], min_spread_steps,
+        {c: round(steps[c], 2) for c in low},
+    )
+
+    return ColumnFilterResult(kept_columns=kept, removed_columns=low, variances=steps)
+
+
 def remove_low_variance_columns(
     df: pd.DataFrame,
     sensor_columns: list[str],
@@ -195,6 +267,67 @@ def fit_robust_scaler(
     )
 
 
+def fit_robust_scaler_winsorized(
+    df: pd.DataFrame,
+    sensor_columns: list[str],
+    winsor_percentiles: tuple[float, float] = (1.0, 99.0),
+) -> ScalerResult:
+    """Fit a RobustScaler on training data, then floor its per-column scale_
+    at the column's winsorised standard deviation.
+
+    Formula: X_scaled = (X - median) / max(IQR, winsorised_std(P1, P99))
+
+    Plain RobustScaler's IQR can be near-zero for a dead-band-logged tag
+    (long flat stretches, occasional real excursions) -- dividing by that
+    tiny IQR blows even a normal-range excursion up to an enormous z-score,
+    letting a handful of degenerate columns dominate the loss (see
+    apply_tail_compression's docstring for the same failure mode addressed
+    a different way). Winsorising at P1/P99 before taking std() caps the
+    influence of the extreme tail itself, so a column's winsorised std is a
+    stable estimate of its "normal" spread even when its IQR is degenerate;
+    flooring IQR at that value (never lowering it -- max(), not replace)
+    only kicks in for exactly the degenerate columns, leaving well-behaved
+    columns' scaling untouched.
+
+    The scaler is fit ONLY on training data and reused at inference. Never refit on live data.
+    """
+    scaler = RobustScaler()
+    scaler.fit(df[sensor_columns].values)
+
+    values = df[sensor_columns].to_numpy(dtype=float)
+    lo_pct, hi_pct = winsor_percentiles
+    # NaN-aware throughout -- sklearn's RobustScaler.fit() already tolerates
+    # NaN (nanpercentile-based internally), so a column with a real gap
+    # (comms dropout, sensor swap) still gets a valid scaler.scale_; plain
+    # np.percentile/.std() propagate a single NaN to the WHOLE column's
+    # result, which silently fell through to this function's "degenerate
+    # column" fallback (floored_scale <= 0 -> 1.0) for every column with
+    # even one missing value -- verified this happened for several 5K512B
+    # columns with ~1-2% NaN rows, corrupting their scale to 1.0 against a
+    # true range in the hundreds of thousands and blowing up train/val loss.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        lo, hi = np.nanpercentile(values, [lo_pct, hi_pct], axis=0)
+        winsorized = np.clip(values, lo, hi)
+        winsor_std = np.nanstd(winsorized, axis=0, ddof=1)
+
+    floored_scale = np.maximum(scaler.scale_, winsor_std)
+    # Guard against a column that's degenerate under BOTH measures (e.g. a
+    # near-constant sensor that slipped past the upstream variance filters)
+    # -- dividing by zero would produce inf/NaN rather than a merely large
+    # z-score.
+    floored_scale = np.where(floored_scale > 0, floored_scale, 1.0)
+    scaler.scale_ = floored_scale
+
+    return ScalerResult(
+        scaler=scaler,
+        sensor_columns=sensor_columns,
+        n_sensors=len(sensor_columns),
+        medians=scaler.center_,
+        iqrs=scaler.scale_,
+    )
+
+
 def apply_scaling(
     df: pd.DataFrame,
     scaler_result: ScalerResult,
@@ -354,10 +487,94 @@ def construct_windows_with_metadata(
     return windows
 
 
+def compute_running_mask_exclusions(
+    df: pd.DataFrame,
+    running_columns: list[str],
+    running_thresholds: list[float],
+    mode: str = "and",
+    window_size: int = WINDOW_ROWS,
+    timestamp_column: str = "timestamp",
+    min_running_pct: float = 100.0,
+    exclude_after_start_hours: float = 1.0,
+) -> np.ndarray:
+    """Boolean array, one entry per window (same windowing convention as
+    construct_windows_with_metadata / compute_event_touched_windows), True
+    if the window should be EXCLUDED because the equipment wasn't (fully)
+    running throughout it, or it falls within exclude_after_start_hours of a
+    running-state start transition.
+
+    Args:
+        df: Raw (unscaled) DataFrame -- running_thresholds are physical
+            values (e.g. Hz, RPM, amps), meaningless against scaled data.
+        running_columns: Sensor column(s) whose value indicates run state
+            (e.g. a speed or motor-current tag).
+        running_thresholds: Per-column threshold; a row counts as "running"
+            on that column when its value >= the threshold.
+        mode: "and" (every configured column must indicate running -- e.g.
+            two independent compressor strings both need to be up) or "or"
+            (any one suffices).
+        min_running_pct: A window is excluded unless at least this % of its
+            rows are running. 100.0 (default) requires EVERY row running --
+            "fully-running windows only".
+        exclude_after_start_hours: Windows within this many hours AFTER a
+            not-running -> running transition are excluded too, even if
+            100% running themselves -- a fresh start hasn't reached thermal/
+            mechanical steady-state yet, so "running" alone doesn't mean
+            "representative of normal operation" the way it does once
+            settled. 0 disables this check.
+
+    Returns:
+        Boolean array, one entry per window, True = exclude.
+    """
+    values = df[running_columns].to_numpy(dtype=float)
+    thresholds = np.asarray(running_thresholds, dtype=float)
+    above = values >= thresholds[None, :]
+    if mode == "and":
+        running = above.all(axis=1)
+    elif mode == "or":
+        running = above.any(axis=1)
+    else:
+        raise ValueError(f"Unknown mode={mode!r} -- expected 'and' or 'or'.")
+
+    n_windows = len(running) // window_size
+    trimmed = running[: n_windows * window_size].reshape(n_windows, window_size)
+    running_pct = trimmed.mean(axis=1) * 100.0
+    window_not_fully_running = running_pct < min_running_pct
+
+    if exclude_after_start_hours > 0:
+        starts = np.zeros(len(running), dtype=bool)
+        starts[1:] = (~running[:-1]) & running[1:]
+        if starts.any():
+            start_flags = pd.Series(
+                starts.astype(np.int8), index=pd.DatetimeIndex(df[timestamp_column]),
+            )
+            # Forward-only dilation -- only the period AFTER a start is
+            # excluded, unlike compute_event_touched_windows' buffer_hours
+            # which dilates both directions.
+            near_start = start_flags.rolling(pd.Timedelta(hours=exclude_after_start_hours), min_periods=1).max().to_numpy() > 0
+        else:
+            near_start = np.zeros(len(running), dtype=bool)
+        near_start_trimmed = near_start[: n_windows * window_size].reshape(n_windows, window_size)
+        window_near_start = near_start_trimmed.any(axis=1)
+    else:
+        window_near_start = np.zeros(n_windows, dtype=bool)
+
+    logger.info(
+        "Running-mask: %d / %d windows not fully running (>=%.0f%% required), %d additionally "
+        "within %.1fh of a start -- %d excluded total.",
+        int(window_not_fully_running.sum()), n_windows, min_running_pct,
+        int((window_near_start & ~window_not_fully_running).sum()), exclude_after_start_hours,
+        int((window_not_fully_running | window_near_start).sum()),
+    )
+    return window_not_fully_running | window_near_start
+
+
 def compute_event_touched_windows(
     df: pd.DataFrame,
     window_size: int = WINDOW_ROWS,
     active_nodes_column: str = "n_active_nodes",
+    timestamp_column: str = "timestamp",
+    buffer_hours: float = 0.0,
 ) -> np.ndarray:
     """Boolean array, one entry per window, True if that window was touched
     by >=1 labeled ground-truth event node.
@@ -374,6 +591,21 @@ def compute_event_touched_windows(
             still present in the DataFrame itself; apply_scaling() preserves
             non-sensor columns, so this works on either the raw or scaled df).
         active_nodes_column: Name of the per-row active-node-count column.
+        timestamp_column: Name of the timestamp column -- only read when
+            buffer_hours > 0 (needed to dilate by wall-clock time rather
+            than row count, since a row-count buffer would silently mean
+            something different across equipment sampled at different rates
+            or with comms gaps).
+        buffer_hours: If > 0, a row counts as "event-touched" if it falls
+            within this many hours of ANY row with active_nodes_column > 0
+            (before or after -- e.g. 2.0 excludes the 2h leading up to an
+            event and the 2h after it decays), not just rows during the
+            event itself. This targets the same failure mode
+            exclude_event_touched_windows(buffer_hours=0) doesn't: a fault
+            often has a build-up/wind-down period the discrete rule-trigger
+            span misses, so windows just outside it still look anomalous
+            relative to true "normal" even though no rule was active yet.
+            0.0 (default) preserves the original exact-overlap behaviour.
 
     Raises:
         KeyError if active_nodes_column isn't in df -- silently treating
@@ -386,6 +618,65 @@ def compute_event_touched_windows(
             "windows are event-touched without it."
         )
     values = df[active_nodes_column].to_numpy()
+
+    if buffer_hours > 0:
+        if timestamp_column not in df.columns:
+            raise KeyError(
+                f"'{timestamp_column}' not found in the input data -- can't dilate by wall-clock "
+                "time without it. Pass buffer_hours=0 to skip dilation."
+            )
+        active = pd.Series(
+            (values > 0).astype(np.int8),
+            index=pd.DatetimeIndex(df[timestamp_column]),
+        )
+        # Dilate both directions: a plain rolling() window only looks
+        # backward from each timestamp (covers the "after an event" decay),
+        # so the same rolling max is applied to the time-reversed series to
+        # also cover "before an event" build-up, then the two are combined.
+        forward_reach = active.rolling(pd.Timedelta(hours=buffer_hours), min_periods=1).max()
+        backward_reach = active.iloc[::-1].rolling(pd.Timedelta(hours=buffer_hours), min_periods=1).max().iloc[::-1]
+        dilated = np.maximum(forward_reach.to_numpy(), backward_reach.to_numpy())
+        values = dilated
+
     n_windows = len(values) // window_size
     trimmed = values[: n_windows * window_size].reshape(n_windows, window_size)
     return (trimmed > 0).any(axis=1)
+
+
+def compute_window_max_row_gap_seconds(
+    df: pd.DataFrame,
+    window_size: int = WINDOW_ROWS,
+    timestamp_column: str = "timestamp",
+) -> np.ndarray:
+    """Per window (construct_windows_with_metadata's convention): the longest
+    time gap between two consecutive rows inside it, in seconds."""
+    n_windows = len(df) // window_size
+    if window_size < 2 or n_windows == 0:
+        return np.zeros(n_windows)
+    ts = pd.to_datetime(df[timestamp_column]).to_numpy()[: n_windows * window_size]
+    gaps = np.diff(ts.reshape(n_windows, window_size), axis=1)
+    return gaps.max(axis=1) / np.timedelta64(1, "s")
+
+
+def compute_gap_straddling_windows(
+    df: pd.DataFrame,
+    window_size: int = WINDOW_ROWS,
+    timestamp_column: str = "timestamp",
+    max_gap_minutes: float = 30.0,
+) -> np.ndarray:
+    """Boolean array, one entry per window (construct_windows_with_metadata's
+    convention), True if the window contains a row-to-row time gap longer
+    than max_gap_minutes.
+
+    Windows are cut by row count, so once the run-status filter has removed
+    stopped rows a window can start before a stop and end after the restart
+    -- one "30-minute" window spanning hours or weeks, mixing pre-stop and
+    post-restart data. Such a window isn't a contiguous observation and is
+    excluded from every split, the same way null-dominated windows are.
+    """
+    straddles = compute_window_max_row_gap_seconds(df, window_size, timestamp_column) > max_gap_minutes * 60
+    logger.info(
+        "Gap check: %d / %d windows contain a time gap > %.0f min.",
+        int(straddles.sum()), len(straddles), max_gap_minutes,
+    )
+    return straddles

@@ -352,7 +352,9 @@ def main():
              "Only needed alongside --rule-to-sensors: the catalog is plant-wide (a generic rule lists sensors "
              "from every equipment instance it's deployed on), so without this the sensor-attribution ground "
              "truth gets polluted with irrelevant other-equipment sensor names, crushing Jaccard toward zero "
-             "regardless of the model's actual attribution quality.",
+             "regardless of the model's actual attribution quality. Also supplies the run-status filter "
+             "training applied (training_metadata.json's run_status) -- required for models trained with "
+             "it, or ground-truth window ids won't line up with the scored windows.",
     )
     args = parser.parse_args()
 
@@ -368,9 +370,11 @@ def main():
         logger.info("Loaded rule_to_sensors catalog from %s: %d rule_slugs mapped", args.rule_to_sensors, len(rule_to_sensors))
 
     valid_sensors = None
+    run_status = None
     if args.model_dir:
         with open(Path(args.model_dir) / "training_metadata.json") as f:
             model_metadata = json.load(f)
+        run_status = model_metadata.get("run_status")
         valid_sensors = frozenset(model_metadata["sensor_columns"])
         logger.info("Loaded %d sensor_columns from %s to scope the catalog to this equipment", len(valid_sensors), args.model_dir)
     elif rule_to_sensors is not None:
@@ -379,10 +383,15 @@ def main():
             "ground truth will include irrelevant other-equipment sensor names unless scoped. Pass --model-dir "
             "to fix this."
         )
+    if not args.model_dir:
+        logger.warning(
+            "No --model-dir -- ground truth is windowed from the unfiltered file. If the model was trained "
+            "with the run-status filter, window ids will NOT line up; pass --model-dir."
+        )
 
     gt = load_window_ground_truth(
         args.ground_truth, args.event_labels, window_size=args.window_rows,
-        rule_to_sensors=rule_to_sensors, valid_sensors=valid_sensors,
+        rule_to_sensors=rule_to_sensors, valid_sensors=valid_sensors, run_status=run_status,
     )
 
     # Ground truth is loaded from the WHOLE file; window_scores should already
@@ -447,6 +456,7 @@ def main():
             split_window_ids = json.load(f)
         split_node_coverage = compute_split_node_coverage(
             args.event_labels, args.ground_truth, split_window_ids, window_size=args.window_rows,
+            run_status=run_status,
         )
         logger.info("Split node coverage: %s", split_node_coverage)
 

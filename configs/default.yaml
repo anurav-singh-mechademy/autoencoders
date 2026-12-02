@@ -4,12 +4,28 @@ data:
   frequency_seconds: 15
   window_rows: 120            # 30 minutes = 120 rows at 15-sec intervals
   timestamp_column: "datetime"
+  # REQUIRED -- deliberately left unset here so a run fails loudly instead of
+  # training on stopped-equipment rows. Every dataset passes through the
+  # run-status filter before any cleaning: rows where `column` != running_value
+  # (or is null) are dropped. Set per equipment, e.g.
+  #   run_status:
+  #     column: "ST901A-STNO-RS-OP"   # or "run_status" for data/components_running/*
+  #     running_value: 1
+  # or opt out explicitly when the data has no status tag:
+  #   run_status:
+  #     enabled: false
 
 preprocessing:
   scaler: "robust"            # RobustScaler: (X - median) / IQR, fit on train split only
-  variance_threshold: 1e-5    # Drop a sensor column outright if its variance across the WHOLE
-                               # file is at or below this -- catches truly constant columns
-                               # (booleans, decommissioned tags stuck at one value forever).
+  dead_column_filter: "spread" # "spread" (default): drop a sensor whose bulk range (P0.5-P99.5)
+                               # spans < min_spread_steps of its own resolution (median gap between
+                               # distinct values) -- unit-independent, catches constant columns and
+                               # 0/1 status bits. "variance": legacy absolute variance_threshold,
+                               # which wrongly drops real signals logged in small units (e.g. flow
+                               # in m^3/s).
+  min_spread_steps: 2
+  spread_percentiles: [0.5, 99.5]
+  variance_threshold: 1e-5    # Only used with dead_column_filter: "variance".
   max_null_pct: 50             # Drop a sensor column outright if it's null in more than this % of
                                # the file's fixed-size windows -- catches a sensor that's missing
                                # most of the time but has a few genuine excursions spread across a
@@ -181,6 +197,15 @@ alerting:
     red_to_red_alert: 3        # 3+ consecutive Red → Red alert
     yellow_consecutive: 4      # 4+ consecutive Yellow → Yellow alert
     mixed_window_hours: 2      # Mixed Red+Yellow within 2 hours → Yellow alert
+  events:                      # CUSUM events (alerting.episodes.extract_cusum_events): evidence per
+                               # window = log(score / green_yellow), capped at one red window; an
+                               # event opens when the running sum reaches h.
+    events_per_week: 3         # h = smallest trigger giving <= this many events on the calibration
+                               # split (label-free; calibrated in training, saved in thresholds.json)
+    min_red_windows: 0.25      # floor on h, in red-window equivalents -- stops a quiet calibration
+                               # period from driving h to ~0 (every blip an event)
+    merge_gap_windows: 2       # hysteresis: merge events separated by <= this many windows
+    # max_gap_minutes: 30      # reset/split across time gaps longer than this (default: one window)
 
 inference:
   missing_data:

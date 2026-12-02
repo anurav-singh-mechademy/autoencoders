@@ -4,7 +4,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from autoencoder.data.ingestion import detect_sensor_columns, validate_dataframe, read_parquet_robust
+from autoencoder.data.ingestion import (
+    apply_run_status_filter,
+    detect_sensor_columns,
+    read_parquet_robust,
+    resolve_run_status_config,
+    validate_dataframe,
+)
 
 
 class TestReadParquetRobust:
@@ -87,3 +93,32 @@ class TestValidateDataframe:
         df = pd.DataFrame({"timestamp": ["2025-01-01"], "temp": [100.0], "pressure": [50.0]})
         errors = validate_dataframe(df)
         assert errors == []
+
+
+class TestRunStatusFilter:
+    def test_missing_config_raises(self):
+        with pytest.raises(ValueError, match="run_status"):
+            resolve_run_status_config({})
+
+    def test_explicit_opt_out(self):
+        assert resolve_run_status_config({"run_status": {"enabled": False}}) is None
+
+    def test_enabled_without_column_raises(self):
+        with pytest.raises(ValueError):
+            resolve_run_status_config({"run_status": {"running_value": 1}})
+
+    def test_keeps_only_running_rows_null_counts_as_stopped(self):
+        df = pd.DataFrame({"rs": [1, 0, np.nan, 1, 1], "x": [10, 20, 30, 40, 50]})
+        out, summary = apply_run_status_filter(df, resolve_run_status_config({"run_status": {"column": "rs"}}))
+        assert out["x"].tolist() == [10, 40, 50]
+        assert list(out.index) == [0, 1, 2]
+        assert (summary["rows_not_running"], summary["rows_null_status"], summary["rows_after"]) == (1, 1, 3)
+
+    def test_disabled_returns_frame_unchanged(self):
+        df = pd.DataFrame({"x": [1, 2]})
+        out, summary = apply_run_status_filter(df, None)
+        assert out is df and summary["enabled"] is False
+
+    def test_missing_column_raises(self):
+        with pytest.raises(KeyError):
+            apply_run_status_filter(pd.DataFrame({"x": [1]}), {"column": "rs", "running_value": 1})

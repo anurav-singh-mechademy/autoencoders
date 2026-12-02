@@ -1,0 +1,315 @@
+<title>SME Event Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one reading column of evidence, with a short marking form beside it (below it on phones). */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #1a2230; --muted: #5b6676; --line: #dde2e9; --accent: #0f5e7a; --accent-soft: #e3f0f5;
+  --ot: #2563eb; --sf: #7c3aed; --pei: #c2410c; --nc: #6b7280; --warn-bg: #fff6e0; --warn-fg: #7a5200;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141b; --panel: #161d27; --fg: #e3e8ef; --muted: #98a3b3; --line: #273140; --accent: #5fb4d3; --accent-soft: #15303c;
+  --ot: #6b9cf5; --sf: #a78bfa; --pei: #f08a4b; --nc: #9ca3af; --warn-bg: #2f2610; --warn-fg: #f2cf7a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141b; --panel: #161d27; --fg: #e3e8ef; --muted: #98a3b3; --line: #273140; --accent: #5fb4d3; --accent-soft: #15303c;
+  --ot: #6b9cf5; --sf: #a78bfa; --pei: #f08a4b; --nc: #9ca3af; --warn-bg: #2f2610; --warn-fg: #f2cf7a; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 16px; }
+.banner { background: var(--warn-bg); color: var(--warn-fg); border-radius: 6px; padding: 8px 12px; font-size: 13px; }
+header h1 { font-size: 20px; margin: 0; text-wrap: balance; font-weight: 600; }
+header .sub { color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+.facts b { font-family: var(--mono); font-weight: 500; color: var(--fg); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.evidence { display: grid; gap: 14px; min-width: 0; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.plot img { width: 100%; height: auto; border-radius: 4px; background: #fff; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+td.n, th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tag { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.sname { font-weight: 500; }
+.tag-sm { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.name { color: var(--muted); font-size: 12px; }
+.flag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--warn-bg); color: var(--warn-fg); }
+.up { color: var(--pei); } .down { color: var(--ot); }
+.note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+details > summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+details[open] > summary { margin-bottom: 10px; }
+details h3 { font-size: 13px; margin: 14px 0 6px; font-weight: 600; }
+pre { font: 11px/1.4 var(--mono); background: var(--bg); border-radius: 4px; padding: 10px; overflow: auto; max-height: 360px; }
+
+form.mark { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); }
+@media (max-width: 900px) { form.mark { position: static; } }
+form section { display: grid; gap: 10px; }
+.q { font-weight: 600; margin: 0; }
+.cls { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+.cls:has(input:checked) { border-color: var(--c); background: var(--accent-soft); }
+.cls b { color: var(--c); font-weight: 600; }
+.cls span { grid-column: 2; font-size: 12px; color: var(--muted); }
+label.lbl { font-size: 13px; font-weight: 500; }
+textarea { width: 100%; box-sizing: border-box; font: 13px/1.45 var(--sans); padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); min-height: 80px; resize: vertical; }
+input:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: 600 14px var(--sans); background: var(--accent); color: var(--panel); border: 0; border-radius: 6px; padding: 9px 14px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.err { color: var(--pei); font-size: 13px; }
+.done { font-size: 13px; color: var(--muted); }
+
+.ai { display: grid; gap: 14px; }
+.ai-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .ai-cols { grid-template-columns: minmax(0, 1fr); } }
+.ai-body { display: grid; gap: 14px; min-width: 0; }
+.verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.chip { display: inline-block; font-weight: 600; font-size: 13px; padding: 2px 10px; border-radius: 12px; border: 1px solid var(--c); color: var(--c); }
+.ai p { margin: 0; max-width: 75ch; }
+.ai ul, .ai ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; max-width: 75ch; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+.sn { border-bottom: 1px dotted var(--muted); }
+.pl-high { color: var(--pei); font-weight: 600; } .pl-medium { color: var(--fg); font-weight: 600; } .pl-low { color: var(--muted); }
+.lever { display: flex; flex-wrap: wrap; gap: 6px; }
+.lever label { border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.lever label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.lever input { margin: 0 6px 0 0; }
+</style>
+
+<div class="wrap">
+  <div class="banner">Prototype for one event. Nothing you enter here is saved or sent anywhere.</div>
+  <header>
+    <h1 id="title"></h1>
+    <div class="sub" id="subtitle"></div>
+    <div class="facts" id="facts"></div>
+  </header>
+
+  <div class="cols">
+    <div class="evidence">
+      <section class="plot">
+        <img id="plot" alt="Anomaly score, operating context and sensor z-scores around the event; the event is shaded">
+        <p class="note">Top: anomaly score against the yellow and red thresholds. Middle: operating conditions (% of median). Bottom: how far each sensor moved from its normal level over the 6 h before the event (0 = normal; the dotted lines at ±3 mark "moved"). The event is shaded.</p>
+      </section>
+      <section>
+        <h2>Sensors that moved</h2>
+        <div class="scroll"><table id="moved"></table></div>
+      </section>
+      <section>
+        <h2>Operating conditions</h2>
+        <div class="facts" id="stops"></div>
+        <div class="scroll"><table id="load"></table></div>
+        <p class="note" id="concurrent"></p>
+      </section>
+      <section>
+        <details>
+          <summary>More detail (everything else Gemini saw)</summary>
+          <h3>Other sensors</h3><div class="scroll"><table id="others"></table></div>
+          <h3>Sensor pairs that normally move together but did not</h3><div class="scroll"><table id="decor"></table></div>
+          <h3>Model</h3><div id="model"></div>
+          <h3>Method</h3><div id="method"></div>
+          <h3>Evidence exactly as sent</h3><pre id="raw"></pre>
+        </details>
+      </section>
+    </div>
+
+    <form class="mark" id="form" novalidate>
+      <section>
+        <p class="q">What is this event?</p>
+        <div id="classes" style="display:grid;gap:6px"></div>
+        <label class="lbl" for="note">Note (optional)</label>
+        <textarea id="note" placeholder="Anything that explains your choice, or what you would need to see."></textarea>
+        <div class="err" id="err" hidden>Pick one of the four options.</div>
+        <button type="submit" id="submit">Submit</button>
+        <div class="done" id="done" hidden></div>
+      </section>
+    </form>
+  </div>
+
+  <div class="ai" id="ai">
+    <div class="ai-cols">
+      <div class="ai-body">
+        <section>
+          <h2>Gemini's review</h2>
+          <div id="gemini"></div>
+        </section>
+        <section id="causal-sec" hidden>
+          <h2>Gemini's causal analysis</h2>
+          <div id="causal"></div>
+        </section>
+      </div>
+
+      <form class="mark" id="form2" novalidate>
+        <section>
+          <p class="q">Do you agree with Gemini's review?</p>
+          <div class="lever" id="lever-review"></div>
+          <div id="causal-q" hidden style="display:grid;gap:10px">
+            <p class="q">Do you agree with the causal analysis?</p>
+            <div class="lever" id="lever-causal"></div>
+          </div>
+          <label class="lbl" for="note2">Note (optional)</label>
+          <textarea id="note2" placeholder="Where Gemini is right or wrong, and why."></textarea>
+          <div class="err" id="err2" hidden>Answer each question.</div>
+          <button type="submit" id="submit2">Finish</button>
+          <div class="done" id="done2" hidden></div>
+        </section>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+const EV = __EVIDENCE__;
+const CLASSES = [
+  ["operational_transient", "Operational transient", "--ot", "Explained by how the equipment was run: a load, flow or speed change, start-up or shutdown."],
+  ["sensor_fault", "Sensor fault", "--sf", "One instrument misbehaving (stuck, spiking, out of range) with nothing else backing it up."],
+  ["possible_equipment_issue", "Possible equipment issue", "--pei", "A real, coherent change in the equipment that operation does not explain."],
+  ["nothing_coherent", "Nothing coherent", "--nc", "Small or noisy deviations. Nothing worth an engineer's attention."],
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (v, d = 2) => {
+  if (v == null) return "—";
+  if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString();
+  const s = (+v).toFixed(d);
+  return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
+};
+const sensor = Object.fromEntries(EV.sensors.map(s => [s.tag, s]));
+const NAMES = __NAMES__;            // tag -> display name (equipment prefix removed)
+const COMPONENTS = __COMPONENTS__;  // component run -> component name
+const nm = t => NAMES[t] || t;
+const tagCell = t => NAMES[t] ? `<span class="sname">${esc(NAMES[t])}</span><div class="tag-sm">${esc(t)}</div>` : `<span class="tag">${esc(t)}</span>`;
+const rows = (head, body) => `<tr>${head.map(h => `<th${h[1] ? " class=n" : ""}>${h[0]}</th>`).join("")}</tr>${body.join("") || `<tr><td colspan=${head.length} class="name">None</td></tr>`}`;
+const flagText = q => Object.entries(q || {}).map(([k, v]) => `<span class="flag">${esc(k.replace(/_/g, " "))}: ${esc(v)}</span>`).join(" ");
+
+const e = EV.event;
+$("title").textContent = `${EV.equipment} · event #${e.id}`;
+$("subtitle").textContent = EV.component;
+$("facts").innerHTML = [["Start", e.start], ["Duration", `${fmt(e.duration_hours)} h`], ["Peak zone", e.peak_zone]]
+  .map(([k, v]) => `<span>${k} <b>${esc(v)}</b></span>`).join("");
+$("plot").src = "data:image/png;base64,__PLOT__";
+
+const moved = EV.movement.filter(m => m.onset).sort((a, b) => a.onset.localeCompare(b.onset));
+$("moved").innerHTML = rows([["Sensor"], ["Started", 1], ["Change", 1], ["After the event"]],
+  moved.map(m => {
+    const rel = m.onset_relative_to_event_start_min;
+    const pct = m.delta_pct_of_baseline == null ? "" : ` (${m.delta_pct_of_baseline > 0 ? "+" : ""}${fmt(m.delta_pct_of_baseline, 1)}%)`;
+    return `<tr><td>${tagCell(m.tag)}${m.quality_flags ? `<div>${flagText(m.quality_flags)}</div>` : ""}</td>
+      <td class=n>${rel === 0 ? "at start" : `${fmt(Math.abs(rel), 0)} min ${rel < 0 ? "before" : "after"}`}</td>
+      <td class="n ${m.direction}">${m.direction === "up" ? "▲" : "▼"} ${fmt(m.baseline_median)} → ${fmt(m.peak_value)} <span class=name>${esc(sensor[m.tag]?.stored_unit)}</span>${pct}</td>
+      <td>${esc((m.recovery || "—").replace(/ \(.*\)/, "").replace(" within 2 h after event", " within 2 h"))}</td></tr>`;
+  }));
+
+const oc = EV.operating_context;
+$("stops").innerHTML = `<span>Running for <b>${fmt(oc.hours_since_last_stop, 0)} h</b> before the event</span>`
+  + `<span>Next stop <b>${oc.hours_until_next_stop == null ? "none in data" : fmt(oc.hours_until_next_stop, 0) + " h after"}</b></span>`;
+$("load").innerHTML = rows([["Signal"], ["Before", 1], ["During", 1], ["Change", 1]],
+  Object.entries(oc.load_signals).map(([t, v]) => `<tr><td>${tagCell(t)}</td><td class=n>${fmt(v.baseline_mean)}</td>
+    <td class=n>${fmt(v.event_mean)} <span class=name>${esc(v.stored_unit)}</span></td>
+    <td class=n>${v.change_pct_baseline_to_event == null ? "—" : fmt(v.change_pct_baseline_to_event, 1) + "%"}</td></tr>`));
+const conc = EV.concurrent_events_on_other_components;
+$("concurrent").textContent = conc.length
+  ? `Events on other components at the same time: ${[...new Set(conc.map(c => COMPONENTS[c.component_run] || c.component_run))].join(", ")} (${conc.length}).`
+  : "No events on other components at the same time.";
+
+const quiet = (EV.sensors_not_moved_no_flags.match(/\S+ \(-?[\d.]+\)/g) || []).map(s => { const [t, z] = s.split(" "); return { tag: t, peak_z: parseFloat(z.slice(1)) }; });
+$("others").innerHTML = rows([["Sensor"], ["Largest deviation (z)", 1], ["Notes"]],
+  [...EV.movement.filter(m => !m.onset), ...quiet].sort((a, b) => Math.abs(b.peak_z) - Math.abs(a.peak_z))
+    .map(m => `<tr><td>${tagCell(m.tag)}</td><td class=n>${fmt(m.peak_z, 1)}</td><td>${flagText(m.quality_flags)} ${m.spread_note ? `<span class="name">${esc(m.spread_note)}</span>` : ""}</td></tr>`));
+$("decor").innerHTML = rows([["Pair"], ["Correlation before", 1], ["During", 1]],
+  EV.decorrelated_sister_pairs.map(p => `<tr><td>${tagCell(p.pair[0])}<div class="name">and</div>${tagCell(p.pair[1])}</td><td class=n>${fmt(p.baseline_corr)}</td><td class=n>${fmt(p.event_corr)}</td></tr>`));
+$("model").innerHTML = `<p class="note" style="margin-top:0">Window scores (× yellow threshold): <span class="tag">${esc(EV.model.window_scores)}</span></p>
+  <p class="note">Sensors the model blamed most: ${Object.entries(EV.model.top_contributor_counts).map(([t, n]) => `${esc(nm(t))} (${n})`).join(", ")}.</p>`;
+$("method").innerHTML = Object.entries(EV.method_notes).map(([k, v]) => `<p class="note"><b>${esc(k)}</b>: ${esc(v)}</p>`).join("");
+$("raw").textContent = JSON.stringify(EV, null, 1);
+
+$("classes").innerHTML = CLASSES.map(([v, l, c, d]) => `<label class="cls" style="--c:var(${c})"><input type="radio" name="cls" value="${v}" id="cls-${v}"><b>${l}</b><span>${d}</span></label>`).join("");
+$("form").onsubmit = ev => {
+  ev.preventDefault();
+  const cls = document.querySelector("input[name=cls]:checked");
+  $("err").hidden = !!cls;
+  if (!cls) return;
+  document.querySelectorAll("#form input, #form textarea, #form button").forEach(el => el.disabled = true);
+  $("done").hidden = false;
+  $("done").textContent = `Marked as ${CLASSES.find(c => c[0] === cls.value)[1]}. In the real tool this would save; here nothing was saved.`;
+};
+
+// ── Gemini's review and causal analysis, in their own section at the bottom ──
+const GEM = __GEMINI__;    // first-stage review
+const CAUSAL = __CAUSAL__; // causal analysis, or null when the event was not a possible equipment issue
+const TAGS = Object.keys(NAMES).sort((a, b) => b.length - a.length);
+const tagRe = TAGS.length ? new RegExp(`(?<![\\w])(${TAGS.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w])`, "g") : null;
+const txt = s => tagRe ? esc(s).replace(tagRe, t => `<span class="sn" title="${t}">${esc(NAMES[t])}</span>`) : esc(s);
+const label = s => esc(String(s ?? "").replace(/_/g, " "));
+const cdef = CLASSES.find(c => c[0] === GEM.classification) || [GEM.classification, GEM.classification, "--nc"];
+const DIRECTION = {
+  operation_to_equipment: "Operation drove the sensors",
+  equipment_internal: "A change inside the equipment drove the sensors",
+  external_unmeasured: "Something outside what is measured drove the sensors",
+  instrument: "The instrument itself, not the process",
+  undetermined: "Cannot tell from this data",
+};
+const list = (items, tag = "ul") => items?.length ? `<${tag}>${items.map(i => `<li>${txt(i)}</li>`).join("")}</${tag}>` : `<p class="name">None given.</p>`;
+
+$("gemini").innerHTML = `<div style="display:grid;gap:12px">
+  <div class="verdict"><span class="chip" style="--c:var(${cdef[2]})">${esc(cdef[1])}</span><span class="name">confidence ${fmt(GEM.confidence * 100, 0)}%</span></div>
+  <p>${txt(GEM.reasoning)}</p>
+  <div><h3 style="font-size:13px;margin:0 0 6px">Key evidence</h3>${list(GEM.key_evidence)}</div>
+  <div class="scroll"><table>${rows([["Sensor"], ["Direction"], ["Role in the event"]],
+    (GEM.sensors_moved || []).map(s => `<tr><td>${tagCell(s.tag)}</td><td class="${s.direction}">${esc(s.direction)}</td><td>${txt(s.role_in_event)}</td></tr>`))}</table></div>
+  <dl class="kv">
+    ${GEM.causal_direction ? `<dt>Which way it runs</dt><dd><b>${esc(DIRECTION[GEM.causal_direction] || label(GEM.causal_direction))}</b>${GEM.direction_evidence ? `<div>${txt(GEM.direction_evidence)}</div>` : ""}</dd>
+    <dt>What would overturn that</dt><dd>${txt(GEM.overturning_evidence || "None given.")}</dd>` : ""}
+    <dt>Alternative</dt><dd>${txt(GEM.alternative_explanation || "None given.")}</dd>
+    <dt>Recommended check</dt><dd>${txt(GEM.recommended_check || "None given.")}</dd>
+  </dl></div>`;
+
+if (CAUSAL) {
+  $("causal-sec").hidden = false;
+  $("causal-q").hidden = false;
+  const hyp = [...CAUSAL.hypotheses].sort((a, b) => a.rank - b.rank);
+  $("causal").innerHTML = `<div style="display:grid;gap:12px">
+    <p class="name">${CAUSAL.leading_hypothesis
+      ? "A plausible explanation built from the evidence above only. It did not see Gemini's review. A hypothesis, not a diagnosis."
+      : "A plausible explanation built from the evidence above and the review, not a diagnosis."}</p>
+    <dl class="kv">
+      <dt>Where</dt><dd>${txt(CAUSAL.affected_subsystem)}</dd>
+      <dt>${CAUSAL.leading_hypothesis ? "Leading hypothesis (not established)" : "Most likely cause"}</dt><dd>${txt(CAUSAL.leading_hypothesis ?? CAUSAL.most_likely_cause)}</dd>
+      <dt>Fault type</dt><dd>${label(CAUSAL.fault_type)}</dd>
+      ${CAUSAL.causal_direction ? `<dt>Which way it runs</dt><dd>${esc(DIRECTION[CAUSAL.causal_direction] || label(CAUSAL.causal_direction))}</dd>
+      <dt>What would overturn that</dt><dd>${txt(CAUSAL.overturning_evidence || "None given.")}</dd>` : ""}
+      <dt>Urgency</dt><dd>${label(CAUSAL.urgency)}</dd>
+    </dl>
+    <div><h3 style="font-size:13px;margin:0 0 6px">How it leads to what the sensors show</h3>${list(CAUSAL.causal_chain, "ol")}</div>
+    <div><h3 style="font-size:13px;margin:0 0 6px">Competing explanations</h3>
+    <div class="scroll"><table>${rows([["#", 1], ["Cause"], ["For"], ["Against"], ["Plausibility"]],
+      hyp.map(h => `<tr><td class=n>${h.rank}</td><td><b>${txt(h.cause)}</b><div class="name">${label(h.fault_type)}</div><div class="note">${txt(h.mechanism)}</div></td>
+        <td>${list(h.supporting_evidence)}</td><td>${list(h.contradicting_evidence)}</td><td class="pl-${h.plausibility}">${esc(h.plausibility)}</td></tr>`))}</table></div></div>
+    <div><h3 style="font-size:13px;margin:0 0 6px">Reasoning</h3><p>${txt(CAUSAL.reasoning)}</p></div>
+    <div><h3 style="font-size:13px;margin:0 0 6px">What the data cannot tell apart</h3><p>${txt(CAUSAL.cannot_be_determined)}</p></div>
+    <div><h3 style="font-size:13px;margin:0 0 6px">Checks that would confirm it</h3>${list(CAUSAL.confirmatory_checks)}</div>
+  </div>`;
+}
+
+const LEVER = [["agree", "Agree"], ["partly", "Partly"], ["disagree", "Disagree"]];
+const lever = name => LEVER.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" id="${name}-${v}">${l}</label>`).join("");
+$("lever-review").innerHTML = lever("agree-review");
+$("lever-causal").innerHTML = lever("agree-causal");
+$("form2").onsubmit = ev => {
+  ev.preventDefault();
+  const r = document.querySelector("input[name=agree-review]:checked");
+  const c = document.querySelector("input[name=agree-causal]:checked");
+  const ok = r && (!CAUSAL || c);
+  $("err2").hidden = !!ok;
+  if (!ok) return;
+  document.querySelectorAll("#form2 input, #form2 textarea, #form2 button").forEach(el => el.disabled = true);
+  $("done2").hidden = false;
+  $("done2").textContent = "Done. In the real tool this would save and open the next event; here nothing was saved.";
+};
+</script>

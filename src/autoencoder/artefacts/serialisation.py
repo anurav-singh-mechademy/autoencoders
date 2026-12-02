@@ -81,6 +81,7 @@ def load_artefacts(
         n_sensors=metadata["n_sensors"],
         latent_dim=metadata["latent_dim"],
         max_hidden_layers=metadata.get("max_hidden_layers", 3),
+        hidden_widths=metadata.get("hidden_widths"),
     )
     model.load_state_dict(torch.load(artefact_dir / "model_weights.pt", weights_only=True))
     model.eval()

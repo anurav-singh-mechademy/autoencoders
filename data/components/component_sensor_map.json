@@ -1,0 +1,1067 @@
+[
+  {
+    "equipment_id": 33,
+    "equipment_tag": "5ST901A",
+    "equipment_name": "Steam Turbine Generator A",
+    "component_id": 77,
+    "component_name": "Steam Turbine Generator A",
+    "asset_type_code": 15,
+    "asset_type": "STEAM_TURBINE",
+    "sensor_count": 25,
+    "related_sensors": [
+      {
+        "sensor_id": 3178,
+        "internal_tag": "5PIT-67630A",
+        "name": "Steam Turbine A Live Steam Pressure 1",
+        "unit": "psia",
+        "variable_role": "inlet_steam_pressure"
+      },
+      {
+        "sensor_id": 3181,
+        "internal_tag": "5PIT-67631A",
+        "name": "Steam Turbine A Live Steam Pressure 2",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3182,
+        "internal_tag": "5TE-67630A",
+        "name": "Steam Turbine A Live Steam Temperature 1",
+        "unit": "F",
+        "variable_role": "inlet_steam_temperature"
+      },
+      {
+        "sensor_id": 3183,
+        "internal_tag": "5TE-67631A",
+        "name": "Steam Turbine A Live Steam Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3184,
+        "internal_tag": "5PIT-67634A",
+        "name": "Steam Turbine A Pressure Upstream HPT Blading",
+        "unit": "psia",
+        "variable_role": "stg1_steam_pressure"
+      },
+      {
+        "sensor_id": 3189,
+        "internal_tag": "5PIT-67638A",
+        "name": "Steam Turbine A Exhaust Steam Pressure CH1",
+        "unit": "psia",
+        "variable_role": "exhaust_steam_pressure"
+      },
+      {
+        "sensor_id": 3188,
+        "internal_tag": "5PIT-67639A",
+        "name": "Steam Turbine A Exhaust Steam Pressure CH2",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3193,
+        "internal_tag": "5TE-67635A",
+        "name": "Steam Turbine A Exhaust Steam Temperature",
+        "unit": "F",
+        "variable_role": "exhaust_steam_temperature"
+      },
+      {
+        "sensor_id": 3192,
+        "internal_tag": "5TE-67520A",
+        "name": "Steam Turbine A Steam Valve Chest Metal Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3191,
+        "internal_tag": "5TE-67521A",
+        "name": "Steam Turbine A Casing Inner Wall Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3194,
+        "internal_tag": "5TE-67522A",
+        "name": "Steam Turbine A Casing Outer Wall Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3195,
+        "internal_tag": "5TE-67523A",
+        "name": "Steam Turbine A Casing Top Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3198,
+        "internal_tag": "5TE-67524A",
+        "name": "Steam Turbine A Casing Bottom Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3185,
+        "internal_tag": "5TE-67637A",
+        "name": "Steam Turbine A Stress Calculation Temperature 1",
+        "unit": "F",
+        "variable_role": "stg1_steam_temperature"
+      },
+      {
+        "sensor_id": 3187,
+        "internal_tag": "5TE-67638A",
+        "name": "Steam Turbine A Stress Calculation Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3239,
+        "internal_tag": "5VT-67504A1",
+        "name": "Steam Turbine A Rotor / Casing Differential Expansion A",
+        "unit": "mil",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3232,
+        "internal_tag": "5VT-67504A2",
+        "name": "Steam Turbine A Rotor / Casing Differential Expansion B",
+        "unit": "mil",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3277,
+        "internal_tag": "STGA-SPEED",
+        "name": "Steam Turbine A Generator Speed",
+        "unit": "rpm",
+        "variable_role": "speed"
+      },
+      {
+        "sensor_id": 3285,
+        "internal_tag": "STGA-MW",
+        "name": "Steam Turbine A Generator Output Power",
+        "unit": "MW",
+        "variable_role": "generator_output_power"
+      },
+      {
+        "sensor_id": 3251,
+        "internal_tag": "5PIT-67601A",
+        "name": "Steam Turbine A Lube Oil Header Pressure 1",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3249,
+        "internal_tag": "5TE-67594A",
+        "name": "Steam Turbine A Lube Oil Header Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3248,
+        "internal_tag": "5PDIT-67600A",
+        "name": "Steam Turbine A Lube Oil Filters Differential Pressure",
+        "unit": "psi",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 4273,
+        "internal_tag": "ST901A-CVA-VA-FO_M_EST",
+        "name": "Steam Turbine A Control Valve A Estimated Mass Flow",
+        "unit": "lb/h",
+        "variable_role": "valve_a_mass_flow"
+      },
+      {
+        "sensor_id": 4268,
+        "internal_tag": "ST901A-CVB-VA-FO_M_EST",
+        "name": "Steam Turbine A Control Valve B Estimated Mass Flow",
+        "unit": "lb/h",
+        "variable_role": "valve_b_mass_flow"
+      },
+      {
+        "sensor_id": 4266,
+        "internal_tag": "ST901A-CVC-VA-FO_M_EST",
+        "name": "Steam Turbine A Control Valve C Estimated Mass Flow",
+        "unit": "lb/h",
+        "variable_role": "valve_c_mass_flow"
+      }
+    ]
+  },
+  {
+    "equipment_id": 33,
+    "equipment_tag": "5ST901A",
+    "equipment_name": "Steam Turbine Generator A",
+    "component_id": 87,
+    "component_name": "Control Valve A",
+    "asset_type_code": 11,
+    "asset_type": "CONTROL_VALVE",
+    "sensor_count": 10,
+    "related_sensors": [
+      {
+        "sensor_id": 3196,
+        "internal_tag": "5ZT-67561A",
+        "name": "Steam Turbine A Main Control Valve A Position",
+        "unit": "%",
+        "variable_role": "valve_position"
+      },
+      {
+        "sensor_id": 3178,
+        "internal_tag": "5PIT-67630A",
+        "name": "Steam Turbine A Live Steam Pressure 1",
+        "unit": "psia",
+        "variable_role": "valve_upstream_pressure"
+      },
+      {
+        "sensor_id": 3181,
+        "internal_tag": "5PIT-67631A",
+        "name": "Steam Turbine A Live Steam Pressure 2",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3182,
+        "internal_tag": "5TE-67630A",
+        "name": "Steam Turbine A Live Steam Temperature 1",
+        "unit": "F",
+        "variable_role": "valve_upstream_temperature"
+      },
+      {
+        "sensor_id": 3183,
+        "internal_tag": "5TE-67631A",
+        "name": "Steam Turbine A Live Steam Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3192,
+        "internal_tag": "5TE-67520A",
+        "name": "Steam Turbine A Steam Valve Chest Metal Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3184,
+        "internal_tag": "5PIT-67634A",
+        "name": "Steam Turbine A Pressure Upstream HPT Blading",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3212,
+        "internal_tag": "5PIT-67571A",
+        "name": "Steam Turbine A Hydraulic Oil Header Pressure",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 4273,
+        "internal_tag": "ST901A-CVA-VA-FO_M_EST",
+        "name": "Steam Turbine A Control Valve A Estimated Mass Flow",
+        "unit": "lb/h",
+        "variable_role": "estimated_mass_flow"
+      },
+      {
+        "sensor_id": 3285,
+        "internal_tag": "STGA-MW",
+        "name": "Steam Turbine A Generator Output Power",
+        "unit": "MW",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 33,
+    "equipment_tag": "5ST901A",
+    "equipment_name": "Steam Turbine Generator A",
+    "component_id": 86,
+    "component_name": "Control Valve B",
+    "asset_type_code": 11,
+    "asset_type": "CONTROL_VALVE",
+    "sensor_count": 10,
+    "related_sensors": [
+      {
+        "sensor_id": 3197,
+        "internal_tag": "5ZT-67562A",
+        "name": "Steam Turbine A Main Control Valve B Position",
+        "unit": "%",
+        "variable_role": "valve_position"
+      },
+      {
+        "sensor_id": 3178,
+        "internal_tag": "5PIT-67630A",
+        "name": "Steam Turbine A Live Steam Pressure 1",
+        "unit": "psia",
+        "variable_role": "valve_upstream_pressure"
+      },
+      {
+        "sensor_id": 3181,
+        "internal_tag": "5PIT-67631A",
+        "name": "Steam Turbine A Live Steam Pressure 2",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3182,
+        "internal_tag": "5TE-67630A",
+        "name": "Steam Turbine A Live Steam Temperature 1",
+        "unit": "F",
+        "variable_role": "valve_upstream_temperature"
+      },
+      {
+        "sensor_id": 3183,
+        "internal_tag": "5TE-67631A",
+        "name": "Steam Turbine A Live Steam Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3192,
+        "internal_tag": "5TE-67520A",
+        "name": "Steam Turbine A Steam Valve Chest Metal Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3184,
+        "internal_tag": "5PIT-67634A",
+        "name": "Steam Turbine A Pressure Upstream HPT Blading",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3212,
+        "internal_tag": "5PIT-67571A",
+        "name": "Steam Turbine A Hydraulic Oil Header Pressure",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 4268,
+        "internal_tag": "ST901A-CVB-VA-FO_M_EST",
+        "name": "Steam Turbine A Control Valve B Estimated Mass Flow",
+        "unit": "lb/h",
+        "variable_role": "estimated_mass_flow"
+      },
+      {
+        "sensor_id": 3285,
+        "internal_tag": "STGA-MW",
+        "name": "Steam Turbine A Generator Output Power",
+        "unit": "MW",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 33,
+    "equipment_tag": "5ST901A",
+    "equipment_name": "Steam Turbine Generator A",
+    "component_id": 85,
+    "component_name": "Control Valve C",
+    "asset_type_code": 11,
+    "asset_type": "CONTROL_VALVE",
+    "sensor_count": 10,
+    "related_sensors": [
+      {
+        "sensor_id": 3200,
+        "internal_tag": "5ZT-67563A",
+        "name": "Steam Turbine A Main Control Valve C Position",
+        "unit": "%",
+        "variable_role": "valve_position"
+      },
+      {
+        "sensor_id": 3178,
+        "internal_tag": "5PIT-67630A",
+        "name": "Steam Turbine A Live Steam Pressure 1",
+        "unit": "psia",
+        "variable_role": "valve_upstream_pressure"
+      },
+      {
+        "sensor_id": 3181,
+        "internal_tag": "5PIT-67631A",
+        "name": "Steam Turbine A Live Steam Pressure 2",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3182,
+        "internal_tag": "5TE-67630A",
+        "name": "Steam Turbine A Live Steam Temperature 1",
+        "unit": "F",
+        "variable_role": "valve_upstream_temperature"
+      },
+      {
+        "sensor_id": 3183,
+        "internal_tag": "5TE-67631A",
+        "name": "Steam Turbine A Live Steam Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3192,
+        "internal_tag": "5TE-67520A",
+        "name": "Steam Turbine A Steam Valve Chest Metal Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3184,
+        "internal_tag": "5PIT-67634A",
+        "name": "Steam Turbine A Pressure Upstream HPT Blading",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3212,
+        "internal_tag": "5PIT-67571A",
+        "name": "Steam Turbine A Hydraulic Oil Header Pressure",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 4266,
+        "internal_tag": "ST901A-CVC-VA-FO_M_EST",
+        "name": "Steam Turbine A Control Valve C Estimated Mass Flow",
+        "unit": "lb/h",
+        "variable_role": "estimated_mass_flow"
+      },
+      {
+        "sensor_id": 3285,
+        "internal_tag": "STGA-MW",
+        "name": "Steam Turbine A Generator Output Power",
+        "unit": "MW",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 33,
+    "equipment_tag": "5ST901A",
+    "equipment_name": "Steam Turbine Generator A",
+    "component_id": 464,
+    "component_name": "Steam Turbine A DE Shaft Radial Vibration X 5VT-67503A1 1",
+    "asset_type_code": 24,
+    "asset_type": "VIBRATION_SENSOR",
+    "sensor_count": 14,
+    "related_sensors": [
+      {
+        "sensor_id": 3227,
+        "internal_tag": "5VT-67503A1",
+        "name": "Steam Turbine A DE Shaft Radial Vibration X",
+        "unit": "mil",
+        "variable_role": "target_vibration"
+      },
+      {
+        "sensor_id": 3225,
+        "internal_tag": "5VT-67503A2",
+        "name": "Steam Turbine A DE Shaft Radial Vibration Y",
+        "unit": "mil",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3228,
+        "internal_tag": "5VT-67500A1",
+        "name": "Steam Turbine A DE Housing Vibration Horizontal",
+        "unit": "mil",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3230,
+        "internal_tag": "5VT-67500A2",
+        "name": "Steam Turbine A DE Housing Vibration Vertical",
+        "unit": "mil",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3221,
+        "internal_tag": "5VT-67500A",
+        "name": "Steam Turbine A Axial Shaft Position 1",
+        "unit": "mil",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3226,
+        "internal_tag": "5VT-67501A",
+        "name": "Steam Turbine A Axial Shaft Position 2",
+        "unit": "mil",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3219,
+        "internal_tag": "5TE-67500A1",
+        "name": "Steam Turbine A DE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": "bearing_temperature"
+      },
+      {
+        "sensor_id": 3218,
+        "internal_tag": "5TE-67501A1",
+        "name": "Steam Turbine A DE Thrust Bearing Temperature 1",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3216,
+        "internal_tag": "5TE-67502A1",
+        "name": "Steam Turbine A DE Thrust Bearing Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3220,
+        "internal_tag": "5TE-67503A1",
+        "name": "Steam Turbine A Opposite DE Thrust Bearing Temperature 1",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3277,
+        "internal_tag": "STGA-SPEED",
+        "name": "Steam Turbine A Generator Speed",
+        "unit": "rpm",
+        "variable_role": "operating_speed"
+      },
+      {
+        "sensor_id": 3285,
+        "internal_tag": "STGA-MW",
+        "name": "Steam Turbine A Generator Output Power",
+        "unit": "MW",
+        "variable_role": "generator_load"
+      },
+      {
+        "sensor_id": 3251,
+        "internal_tag": "5PIT-67601A",
+        "name": "Steam Turbine A Lube Oil Header Pressure 1",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3249,
+        "internal_tag": "5TE-67594A",
+        "name": "Steam Turbine A Lube Oil Header Temperature",
+        "unit": "F",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 37,
+    "equipment_tag": "5P921A",
+    "equipment_name": "Boiler Feed Water Pump A",
+    "component_id": 72,
+    "component_name": "Boiler Feed Water Pump A",
+    "asset_type_code": 2,
+    "asset_type": "CENTRIFUGAL_PUMP",
+    "sensor_count": 19,
+    "related_sensors": [
+      {
+        "sensor_id": 3548,
+        "internal_tag": "5PIT9402A",
+        "name": "Boiler Feed Water Pump A Suction Pressure 1",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3552,
+        "internal_tag": "5PIT9447A",
+        "name": "Boiler Feed Water Pump A Suction Pressure 2",
+        "unit": "psig",
+        "variable_role": "suction_pressure_input"
+      },
+      {
+        "sensor_id": 3554,
+        "internal_tag": "5PDIT9446A",
+        "name": "Boiler Feed Water Pump A Suction Strainer Differential Pressure",
+        "unit": "psi",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3549,
+        "internal_tag": "5TI9447A",
+        "name": "Boiler Feed Water Pump A Suction Temperature",
+        "unit": "F",
+        "variable_role": "suction_temperature_input"
+      },
+      {
+        "sensor_id": 3541,
+        "internal_tag": "5PIT9460",
+        "name": "Deaerator Drum Pressure",
+        "unit": "psia",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3545,
+        "internal_tag": "5LIT9401-1",
+        "name": "Deaerator Level Indicator",
+        "unit": "in",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3546,
+        "internal_tag": "5TE9401",
+        "name": "Deaerator Drum Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3555,
+        "internal_tag": "5PIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Pressure",
+        "unit": "psig",
+        "variable_role": "discharge_pressure_input"
+      },
+      {
+        "sensor_id": 3553,
+        "internal_tag": "5FIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Volumetric Flow",
+        "unit": "gal(US)/min",
+        "variable_role": "volumetric_flow_input"
+      },
+      {
+        "sensor_id": 3565,
+        "internal_tag": "5ST9402A",
+        "name": "Boiler Feed Water Pump A Shaft Speed",
+        "unit": "rpm",
+        "variable_role": "speed_input"
+      },
+      {
+        "sensor_id": 3557,
+        "internal_tag": "5TE9400A",
+        "name": "Boiler Feed Water Pump A DE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3556,
+        "internal_tag": "5TE9456A",
+        "name": "Boiler Feed Water Pump A NDE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3559,
+        "internal_tag": "5TE9455A",
+        "name": "Boiler Feed Water Pump A Thrust Bearing Temperature 1",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3558,
+        "internal_tag": "5TE9454A",
+        "name": "Boiler Feed Water Pump A Thrust Bearing Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3561,
+        "internal_tag": "5VE9403A",
+        "name": "Boiler Feed Water Pump A NDE Bearing Axial Vibration 1",
+        "unit": "mm",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3567,
+        "internal_tag": "5VE9402A",
+        "name": "Boiler Feed Water Pump A NDE Bearing Axial Vibration 2",
+        "unit": "mm",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3456,
+        "internal_tag": "M921A-EMAI-JO_OUT",
+        "name": "Boiler Feed Water Pump A Motor Output Power",
+        "unit": "kW",
+        "variable_role": "absorbed_power_input"
+      },
+      {
+        "sensor_id": 3577,
+        "internal_tag": "5TE9471A",
+        "name": "Boiler Feed Water Pump A Lube Oil Tank Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3576,
+        "internal_tag": "5TE9472A",
+        "name": "Boiler Feed Water Pump A Lube Oil Cooler Outlet Temperature",
+        "unit": "F",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 37,
+    "equipment_tag": "5P921A",
+    "equipment_name": "Boiler Feed Water Pump A",
+    "component_id": 73,
+    "component_name": "Boiler Feed Water Pump A Driver Motor",
+    "asset_type_code": 4,
+    "asset_type": "INDUCTION_MOTOR",
+    "sensor_count": 13,
+    "related_sensors": [
+      {
+        "sensor_id": 3573,
+        "internal_tag": "5HS9401A-KW",
+        "name": "Boiler Feed Water Pump A Motor Input Power",
+        "unit": "kW",
+        "variable_role": "motor_power_input"
+      },
+      {
+        "sensor_id": 3580,
+        "internal_tag": "5HS9401A-IA",
+        "name": "Boiler Feed Water Pump A Motor Current Phase A",
+        "unit": "A",
+        "variable_role": "phase_a_current"
+      },
+      {
+        "sensor_id": 3579,
+        "internal_tag": "5HS9401A-IB",
+        "name": "Boiler Feed Water Pump A Motor Current Phase B",
+        "unit": "A",
+        "variable_role": "phase_b_current"
+      },
+      {
+        "sensor_id": 3582,
+        "internal_tag": "5HS9401A-IC",
+        "name": "Boiler Feed Water Pump A Motor Current Phase C",
+        "unit": "A",
+        "variable_role": "phase_c_current"
+      },
+      {
+        "sensor_id": 3575,
+        "internal_tag": "5HS9401A-V",
+        "name": "Boiler Feed Water Pump A Motor Voltage",
+        "unit": "V",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3574,
+        "internal_tag": "5HS9401A-Pf",
+        "name": "Boiler Feed Water Pump A Motor Power Factor",
+        "unit": "%/100",
+        "variable_role": "power_factor"
+      },
+      {
+        "sensor_id": 3565,
+        "internal_tag": "5ST9402A",
+        "name": "Boiler Feed Water Pump A Shaft Speed",
+        "unit": "rpm",
+        "variable_role": "speed"
+      },
+      {
+        "sensor_id": 3452,
+        "internal_tag": "M921A-EMAI-SRO",
+        "name": "Boiler Feed Water Pump A Motor Slip",
+        "unit": "%",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3450,
+        "internal_tag": "M921A-EMAI-JRO",
+        "name": "Boiler Feed Water Pump A Motor Load Percentage",
+        "unit": "%",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3456,
+        "internal_tag": "M921A-EMAI-JO_OUT",
+        "name": "Boiler Feed Water Pump A Motor Output Power",
+        "unit": "kW",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3563,
+        "internal_tag": "5TE9495A",
+        "name": "Boiler Feed Water Pump A Motor DE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3571,
+        "internal_tag": "5TE9491A",
+        "name": "Boiler Feed Water Pump A Motor NDE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3553,
+        "internal_tag": "5FIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Volumetric Flow",
+        "unit": "gal(US)/min",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 37,
+    "equipment_tag": "5P921A",
+    "equipment_name": "Boiler Feed Water Pump A",
+    "component_id": 475,
+    "component_name": "Boiler Feed Water Pump A DE Bearing Radial Vibration X 5VE9407A 1",
+    "asset_type_code": 24,
+    "asset_type": "VIBRATION_SENSOR",
+    "sensor_count": 11,
+    "related_sensors": [
+      {
+        "sensor_id": 3564,
+        "internal_tag": "5VE9407A",
+        "name": "Boiler Feed Water Pump A DE Bearing Radial Vibration X",
+        "unit": "micron",
+        "variable_role": "target_vibration"
+      },
+      {
+        "sensor_id": 3566,
+        "internal_tag": "5VE9406A",
+        "name": "Boiler Feed Water Pump A DE Bearing Radial Vibration Y",
+        "unit": "micron",
+        "variable_role": "orthogonal_vibration"
+      },
+      {
+        "sensor_id": 3570,
+        "internal_tag": "5VE9409A",
+        "name": "Boiler Feed Water Pump A Motor DE Bearing Radial Vibration X",
+        "unit": "micron",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3569,
+        "internal_tag": "5VE9408A",
+        "name": "Boiler Feed Water Pump A Motor DE Bearing Radial Vibration Y",
+        "unit": "micron",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3557,
+        "internal_tag": "5TE9400A",
+        "name": "Boiler Feed Water Pump A DE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": "bearing_temperature"
+      },
+      {
+        "sensor_id": 3559,
+        "internal_tag": "5TE9455A",
+        "name": "Boiler Feed Water Pump A Thrust Bearing Temperature 1",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3565,
+        "internal_tag": "5ST9402A",
+        "name": "Boiler Feed Water Pump A Shaft Speed",
+        "unit": "rpm",
+        "variable_role": "operating_speed"
+      },
+      {
+        "sensor_id": 3553,
+        "internal_tag": "5FIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Volumetric Flow",
+        "unit": "gal(US)/min",
+        "variable_role": "flow_rate"
+      },
+      {
+        "sensor_id": 3555,
+        "internal_tag": "5PIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Pressure",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3573,
+        "internal_tag": "5HS9401A-KW",
+        "name": "Boiler Feed Water Pump A Motor Input Power",
+        "unit": "kW",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3576,
+        "internal_tag": "5TE9472A",
+        "name": "Boiler Feed Water Pump A Lube Oil Cooler Outlet Temperature",
+        "unit": "F",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 37,
+    "equipment_tag": "5P921A",
+    "equipment_name": "Boiler Feed Water Pump A",
+    "component_id": 474,
+    "component_name": "Boiler Feed Water Pump A NDE Bearing Radial Vibration X 5VE9405A 1",
+    "asset_type_code": 24,
+    "asset_type": "VIBRATION_SENSOR",
+    "sensor_count": 11,
+    "related_sensors": [
+      {
+        "sensor_id": 3562,
+        "internal_tag": "5VE9405A",
+        "name": "Boiler Feed Water Pump A NDE Bearing Radial Vibration X",
+        "unit": "micron",
+        "variable_role": "target_vibration"
+      },
+      {
+        "sensor_id": 3560,
+        "internal_tag": "5VE9404A",
+        "name": "Boiler Feed Water Pump A NDE Bearing Radial Vibration Y",
+        "unit": "micron",
+        "variable_role": "orthogonal_vibration"
+      },
+      {
+        "sensor_id": 3561,
+        "internal_tag": "5VE9403A",
+        "name": "Boiler Feed Water Pump A NDE Bearing Axial Vibration 1",
+        "unit": "mm",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3567,
+        "internal_tag": "5VE9402A",
+        "name": "Boiler Feed Water Pump A NDE Bearing Axial Vibration 2",
+        "unit": "mm",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3556,
+        "internal_tag": "5TE9456A",
+        "name": "Boiler Feed Water Pump A NDE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": "bearing_temperature"
+      },
+      {
+        "sensor_id": 3558,
+        "internal_tag": "5TE9454A",
+        "name": "Boiler Feed Water Pump A Thrust Bearing Temperature 2",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3565,
+        "internal_tag": "5ST9402A",
+        "name": "Boiler Feed Water Pump A Shaft Speed",
+        "unit": "rpm",
+        "variable_role": "operating_speed"
+      },
+      {
+        "sensor_id": 3553,
+        "internal_tag": "5FIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Volumetric Flow",
+        "unit": "gal(US)/min",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3552,
+        "internal_tag": "5PIT9447A",
+        "name": "Boiler Feed Water Pump A Suction Pressure 2",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3555,
+        "internal_tag": "5PIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Pressure",
+        "unit": "psig",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3554,
+        "internal_tag": "5PDIT9446A",
+        "name": "Boiler Feed Water Pump A Suction Strainer Differential Pressure",
+        "unit": "psi",
+        "variable_role": null
+      }
+    ]
+  },
+  {
+    "equipment_id": 37,
+    "equipment_tag": "5P921A",
+    "equipment_name": "Boiler Feed Water Pump A",
+    "component_id": 479,
+    "component_name": "Boiler Feed Water Pump A Motor DE Bearing Radial Vibration X 5VE9409A 1",
+    "asset_type_code": 24,
+    "asset_type": "VIBRATION_SENSOR",
+    "sensor_count": 12,
+    "related_sensors": [
+      {
+        "sensor_id": 3570,
+        "internal_tag": "5VE9409A",
+        "name": "Boiler Feed Water Pump A Motor DE Bearing Radial Vibration X",
+        "unit": "micron",
+        "variable_role": "target_vibration"
+      },
+      {
+        "sensor_id": 3569,
+        "internal_tag": "5VE9408A",
+        "name": "Boiler Feed Water Pump A Motor DE Bearing Radial Vibration Y",
+        "unit": "micron",
+        "variable_role": "orthogonal_vibration"
+      },
+      {
+        "sensor_id": 3572,
+        "internal_tag": "5VE9411A",
+        "name": "Boiler Feed Water Pump A Motor NDE Bearing Radial Vibration X",
+        "unit": "micron",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3568,
+        "internal_tag": "5VE9410A",
+        "name": "Boiler Feed Water Pump A Motor NDE Bearing Radial Vibration Y",
+        "unit": "micron",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3563,
+        "internal_tag": "5TE9495A",
+        "name": "Boiler Feed Water Pump A Motor DE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": "bearing_temperature"
+      },
+      {
+        "sensor_id": 3571,
+        "internal_tag": "5TE9491A",
+        "name": "Boiler Feed Water Pump A Motor NDE Journal Bearing Temperature",
+        "unit": "F",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3573,
+        "internal_tag": "5HS9401A-KW",
+        "name": "Boiler Feed Water Pump A Motor Input Power",
+        "unit": "kW",
+        "variable_role": "motor_load_power"
+      },
+      {
+        "sensor_id": 3580,
+        "internal_tag": "5HS9401A-IA",
+        "name": "Boiler Feed Water Pump A Motor Current Phase A",
+        "unit": "A",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3574,
+        "internal_tag": "5HS9401A-Pf",
+        "name": "Boiler Feed Water Pump A Motor Power Factor",
+        "unit": "%/100",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3565,
+        "internal_tag": "5ST9402A",
+        "name": "Boiler Feed Water Pump A Shaft Speed",
+        "unit": "rpm",
+        "variable_role": "operating_speed"
+      },
+      {
+        "sensor_id": 3564,
+        "internal_tag": "5VE9407A",
+        "name": "Boiler Feed Water Pump A DE Bearing Radial Vibration X",
+        "unit": "micron",
+        "variable_role": null
+      },
+      {
+        "sensor_id": 3553,
+        "internal_tag": "5FIT9401A",
+        "name": "Boiler Feed Water Pump A Discharge Volumetric Flow",
+        "unit": "gal(US)/min",
+        "variable_role": null
+      }
+    ]
+  }
+]

@@ -75,6 +75,19 @@ def compute_hidden_widths(n_sensors: int, latent_dim: int, max_hidden_layers: in
     return widths
 
 
+def compute_hidden_widths_v2(n_sensors: int, latent_dim: int) -> list[int]:
+    """Ablation 'v2' widths recipe: [max(4*latent, n), max(2*latent, n/2)].
+
+    Unlike compute_hidden_widths' halving-until-latent funnel, this is a
+    fixed two-layer shape that only compresses n_sensors itself when it's
+    already more than 4x/2x the latent dim -- for a wide sensor set the
+    first layer is exactly as wide as the input (no compression at all in
+    that layer), deferring compression to the second layer and the final
+    latent projection.
+    """
+    return [max(4 * latent_dim, n_sensors), max(2 * latent_dim, n_sensors // 2)]
+
+
 class Autoencoder(nn.Module):
     """Symmetric feedforward autoencoder.
 
@@ -97,12 +110,25 @@ class Autoencoder(nn.Module):
     instead, so it has no dependence on how windows are batched.
     """
 
-    def __init__(self, n_sensors: int, latent_dim: int, dropout: float = 0.2, max_hidden_layers: int = 3):
+    def __init__(
+        self,
+        n_sensors: int,
+        latent_dim: int,
+        dropout: float = 0.2,
+        max_hidden_layers: int = 3,
+        hidden_widths: list[int] | None = None,
+    ):
         super().__init__()
         self.n_sensors = n_sensors
         self.latent_dim = latent_dim
         self.max_hidden_layers = max_hidden_layers
-        widths = compute_hidden_widths(n_sensors, latent_dim, max_hidden_layers)
+        # hidden_widths, when given, overrides compute_hidden_widths' halving
+        # funnel outright -- e.g. the ablation "v2" recipe's
+        # [max(4*latent, n), max(2*latent, n/2)] shape, which isn't a
+        # halving-until-latent funnel at all (its first layer is typically
+        # as wide as the input, not a compression step).
+        widths = hidden_widths if hidden_widths is not None else compute_hidden_widths(n_sensors, latent_dim, max_hidden_layers)
+        self.hidden_widths = widths
 
         encoder_layers: list[nn.Module] = []
         prev = n_sensors

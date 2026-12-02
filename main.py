@@ -15,23 +15,32 @@ Usage:
     python main.py --data new_data.csv --output output/ --model-dir output/artefacts/ --infer-only
 
 Steps:
+    0. Run-status filter: keep only rows where the equipment is running
+       (data.run_status in the config) -- before anything else touches the data
     1. Load & validate data
-    2. Remove low-variance / constant columns, and null-dominated columns
+    2. Remove dead columns (bulk range < 2 resolution steps -- unit-independent),
+       and null-dominated columns
     3. Fit RobustScaler on training data
     4. Construct 30-min windows (120 rows each)
     5. Segment operating regimes (KMeans)
-    6. Null-based sensor-dropout filter (applies to all windows)
+    6. Null-based sensor-dropout filter + drop windows spanning a time gap
+       (e.g. a stop) -- basic checks, applied to all windows
     7. Split: train / val / test (stratified by regime), BEFORE outlier
        -removal cleaning -- so real anomalies aren't stripped out of
        contention for the test split (see step_clean's docstring)
-    8. Clean train + val ONLY: Isolation Forest → PCA → Mahalanobis (per
-       regime). Test is left untouched -- whatever really happened.
-    9. Generate cleaning reports (train, val)
+    8. Clean train ONLY: Isolation Forest → PCA → Mahalanobis (per regime),
+       plus the optional event-touched / running-mask exclusions. Val
+       (calibration) and test only get the null checks of step 6.
+    9. Generate cleaning report (train)
     10. Train autoencoder with early stopping
     11. Compute thresholds (P90/P99) and sensor baselines
     12. Save all artefacts
     13. Run inference on test windows → classify zones → apply persistence
-    14. Print summary
+    14. Events: CUSUM over per-window evidence + hysteresis (trigger level
+        calibrated in step 11 to alerting.events.events_per_week on the
+        calibration split); also the raw blocks of consecutive non-green
+        windows. Tables written to <output>/inference/
+    15. Print summary
 """
 
 import argparse
@@ -47,14 +56,26 @@ import pandas as pd
 import torch
 import yaml
 
-from autoencoder.data.ingestion import load_data, detect_sensor_columns, validate_dataframe
+from autoencoder.data.ingestion import (
+    load_data,
+    detect_sensor_columns,
+    validate_dataframe,
+    filter_tag_type_excluded_sensors,
+    resolve_run_status_config,
+    apply_run_status_filter,
+)
 from autoencoder.data.preprocessing import (
     remove_low_variance_columns,
+    remove_low_spread_columns,
     remove_null_or_stuck_columns,
     fit_robust_scaler,
+    fit_robust_scaler_winsorized,
     apply_scaling,
     construct_windows_with_metadata,
     compute_event_touched_windows,
+    compute_running_mask_exclusions,
+    compute_gap_straddling_windows,
+    compute_window_max_row_gap_seconds,
 )
 from autoencoder.data.regime import compute_window_features, segment_regimes, segment_regimes_unsupervised
 from autoencoder.data.sensor_dropout import detect_sensor_dropout_windows, remove_sensor_dropout_windows
@@ -62,7 +83,7 @@ from autoencoder.data.cleaning import run_cleaning_pipeline
 from autoencoder.reporting.cleaning_report import generate_cleaning_report
 from autoencoder.evaluation.ground_truth import compute_split_node_coverage, restrict_to_event_sensors
 
-from autoencoder.model.architecture import pick_latent_dim, compute_hidden_widths
+from autoencoder.model.architecture import pick_latent_dim, compute_hidden_widths, compute_hidden_widths_v2
 from autoencoder.model.loss import per_row_mse, window_anomaly_score
 from autoencoder.training.dataset import split_indices, windows_to_numpy
 from autoencoder.training.trainer import TrainConfig, train_model, compute_sensor_baselines
@@ -71,6 +92,7 @@ from autoencoder.training.hyperparams import grid_search
 from autoencoder.alerting.thresholds import compute_thresholds
 from autoencoder.alerting.zones import classify_zone, classify_batch
 from autoencoder.alerting.persistence import apply_persistence
+from autoencoder.alerting.episodes import extract_nongreen_events, extract_cusum_events, calibrate_cusum_h
 from autoencoder.artefacts.serialisation import save_artefacts, load_artefacts
 
 from autoencoder.inference.pipeline import infer_window
@@ -125,6 +147,26 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
     # Load
     df = load_data(data_path, timestamp_column=ts_col)
 
+    # Run-status filter -- before ANY cleaning, column filtering, scaling or
+    # windowing: stopped-equipment rows aren't "normal operation" for any
+    # split, so they're removed from the whole dataset up front. Window ids
+    # downstream are row positions in this FILTERED frame; the settings are
+    # saved to training_metadata.json so score_full_timeline / ground_truth
+    # re-apply the identical filter and their window ids line up.
+    try:
+        run_status = resolve_run_status_config(config.get("data", {}))
+    except ValueError as e:
+        logger.error("%s", e)
+        sys.exit(1)
+    df, run_status_summary = apply_run_status_filter(df, run_status)
+    artefacts_dir = output_dir / "artefacts"
+    artefacts_dir.mkdir(parents=True, exist_ok=True)
+    with open(artefacts_dir / "run_status_filter.json", "w") as f:
+        json.dump(run_status_summary, f, indent=2)
+    if len(df) == 0:
+        logger.error("No running rows left after the run-status filter. Aborting.")
+        sys.exit(1)
+
     # Guard against literal +/-inf in raw sensor readings (a real historian
     # glitch on some equipment) -- RobustScaler.fit() aborts on any infinite
     # value, so replace with NaN and let the usual null-handling filters below
@@ -140,7 +182,9 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
         df[numeric_cols] = df[numeric_cols].replace([np.inf, -np.inf], np.nan)
 
     # exclude_columns: non-sensor metadata (e.g. ground-truth bookkeeping columns) to drop before sensor detection.
-    exclude_columns = config.get("data", {}).get("exclude_columns", [])
+    exclude_columns = list(config.get("data", {}).get("exclude_columns", []))
+    if run_status is not None:
+        exclude_columns.append(run_status["column"])  # constant after filtering -- not a sensor
     sensor_columns = detect_sensor_columns(df, timestamp_column=ts_col, exclude_columns=exclude_columns)
     logger.info("Loaded %d rows, %d sensor columns", len(df), len(sensor_columns))
 
@@ -149,9 +193,24 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
         logger.error("Validation errors: %s", errors)
         sys.exit(1)
 
-    # Remove low-variance columns
-    var_threshold = config.get("preprocessing", {}).get("variance_threshold", 1e-5)
-    filter_result = remove_low_variance_columns(df, sensor_columns, variance_threshold=var_threshold)
+    # Remove dead columns. "spread" (default) is unit-independent: a sensor is
+    # dropped only if its bulk range spans < min_spread_steps of its own
+    # resolution (see remove_low_spread_columns). "variance" is the legacy
+    # absolute cutoff, which drops real signals logged in small units
+    # (e.g. flow in m^3/s).
+    pre_cfg = config.get("preprocessing", {})
+    dead_column_filter = pre_cfg.get("dead_column_filter", "spread")
+    if dead_column_filter == "spread":
+        filter_result = remove_low_spread_columns(
+            df, sensor_columns,
+            min_spread_steps=pre_cfg.get("min_spread_steps", 2.0),
+            spread_percentiles=tuple(pre_cfg.get("spread_percentiles", [0.5, 99.5])),
+        )
+    elif dead_column_filter == "variance":
+        var_threshold = pre_cfg.get("variance_threshold", 1e-5)
+        filter_result = remove_low_variance_columns(df, sensor_columns, variance_threshold=var_threshold)
+    else:
+        raise ValueError(f"Unknown preprocessing.dead_column_filter={dead_column_filter!r} -- expected 'spread' or 'variance'.")
     sensor_columns = filter_result.kept_columns
     if filter_result.removed_columns:
         logger.info("Removed low-variance columns: %s", filter_result.removed_columns)
@@ -172,6 +231,14 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
             max_null_pct, max_stuck_pct, null_stuck_result.removed_columns,
         )
     logger.info("Kept %d sensor columns after filtering", len(sensor_columns))
+
+    # Tag-type exclusion (opt-in; see filter_tag_type_excluded_sensors' docstring):
+    # a label-free alternative to restrict_to_event_sensors below that drops
+    # platform ML-output/-deviation tags, hand switches, and status bits by
+    # naming convention alone.
+    if config.get("preprocessing", {}).get("tag_type_exclude", False):
+        sensor_columns = filter_tag_type_excluded_sensors(sensor_columns)
+        logger.info("Kept %d sensor columns after tag-type filtering", len(sensor_columns))
 
     # Restrict to sensors implicated by labeled events (opt-in; see
     # restrict_to_event_sensors()'s docstring). restrict_to_event_sensors_stage
@@ -217,7 +284,14 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
     # bound what the scaler is allowed to see.
     train_pct = config.get("training", {}).get("splits", {}).get("train", 0.85)
     n_train_rows = int(len(df) * train_pct)
-    scaler_result = fit_robust_scaler(df.iloc[:n_train_rows], sensor_columns)
+    scaler_choice = config.get("preprocessing", {}).get("scaler", "robust")
+    if scaler_choice == "robust":
+        scaler_result = fit_robust_scaler(df.iloc[:n_train_rows], sensor_columns)
+    elif scaler_choice == "robust_winsorized":
+        winsor_pct = tuple(config.get("preprocessing", {}).get("winsor_percentiles", [1.0, 99.0]))
+        scaler_result = fit_robust_scaler_winsorized(df.iloc[:n_train_rows], sensor_columns, winsor_percentiles=winsor_pct)
+    else:
+        raise ValueError(f"Unknown preprocessing.scaler={scaler_choice!r} -- expected 'robust' or 'robust_winsorized'.")
     tail_compression_scale = config.get("preprocessing", {}).get("tail_compression_scale")
     scaled_df = apply_scaling(df, scaler_result, tail_compression_scale=tail_compression_scale)
     logger.info(
@@ -232,8 +306,6 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
 
     # Save scaler for later use
     import joblib
-    artefacts_dir = output_dir / "artefacts"
-    artefacts_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump(scaler_result.scaler, artefacts_dir / "scaler.pkl")
 
     # Constructed with metadata so each window keeps its raw-file window_id,
@@ -247,10 +319,35 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
     # Carried in lockstep with window_ids; only used by training.split_stratify_by="month".
     window_start_times = np.array([w["start_time"] for w in windows_meta])
     logger.info("Constructed %d windows", len(windows))
+    # window_id -> timestamps, so step_infer can report windows/events in time.
+    # max_row_gap_s lets event extraction split events at time discontinuities inside a window.
+    pd.DataFrame({
+        "window_id": window_ids,
+        "window_start": [w["start_time"] for w in windows_meta],
+        "window_end": [w["end_time"] for w in windows_meta],
+        "max_row_gap_s": compute_window_max_row_gap_seconds(scaled_df, window_rows, ts_col)[window_ids],
+    }).to_parquet(output_dir / "window_index.parquet", index=False)
 
     if len(windows) < 10:
         logger.error("Too few windows (%d). Need at least 10.", len(windows))
         sys.exit(1)
+
+    # Drop windows spanning a time gap (typically a run-status stop the
+    # filter above cut out) -- a basic contiguity check, applied to every
+    # split like the null checks below, not outlier cleaning.
+    max_window_gap_minutes = config.get("preprocessing", {}).get("max_window_gap_minutes", 30.0)
+    straddling = compute_gap_straddling_windows(
+        scaled_df, window_size=window_rows, timestamp_column=ts_col, max_gap_minutes=max_window_gap_minutes,
+    )
+    if straddling.any():
+        keep_gap_mask = ~straddling[window_ids]
+        windows = [w for w, k in zip(windows, keep_gap_mask) if k]
+        window_ids = window_ids[keep_gap_mask]
+        window_start_times = window_start_times[keep_gap_mask]
+        logger.info(
+            "Dropped %d window(s) spanning a time gap > %.0f min (e.g. across a stop).",
+            int((~keep_gap_mask).sum()), max_window_gap_minutes,
+        )
 
     # Exclude windows where >5% of sensors are null, before regime segmentation
     # (whose PCA fallback can't tolerate any NaN).
@@ -361,24 +458,62 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
     # -based sensor-dropout filter above (a scorability concern, not an
     # anomalousness one), and scaling (a train-only-fit transform applied
     # uniformly) -- both of those are unrelated to outlier-removal cleaning.
+    # Val (the calibration split) is treated exactly like test: only the
+    # null checks above, no cleaning or exclusions below -- thresholds and
+    # sensor baselines are calibrated on what the equipment really does,
+    # not on an outlier-stripped version of it.
     train_pct = config.get("training", {}).get("splits", {}).get("train", 0.70)
     val_pct = config.get("training", {}).get("splits", {}).get("val", 0.15)
 
     # training.split_stratify_by picks the grouping label split_indices stratifies by:
-    # "regime" (default) or "month" (so every split gets a proportional share of every month).
+    # "regime" (default), "month" (every split gets a proportional share of every
+    # month), or "rolling_origin" (a true chronological holdout -- see below).
     split_stratify_by = config.get("training", {}).get("split_stratify_by", "regime")
-    if split_stratify_by == "month":
-        split_strata = np.array([pd.Timestamp(t).strftime("%Y-%m") for t in window_start_times])
-    elif split_stratify_by == "regime":
-        split_strata = regime_result.labels
-    else:
-        raise ValueError(
-            f"Unknown training.split_stratify_by={split_stratify_by!r} -- expected 'regime' or 'month'."
+    if split_stratify_by == "rolling_origin":
+        # Unlike "month" (which slices EVERY month proportionally into all
+        # three splits -- every split sees every month, so test windows can
+        # sit chronologically before train windows from a later month), this
+        # is a genuine walk-forward holdout: train = the first N calendar
+        # months in the data, calibrate = the M month(s) immediately after,
+        # test = everything after that. No split ever sees a window newer
+        # than the split before it.
+        month_labels = np.array([pd.Timestamp(t).strftime("%Y-%m") for t in window_start_times])
+        unique_months = sorted(np.unique(month_labels))  # "YYYY-MM" sorts chronologically
+        ro_cfg = config.get("training", {}).get("rolling_origin", {})
+        train_months_n = ro_cfg.get("train_months", 8)
+        calibrate_months_n = ro_cfg.get("calibrate_months", 1)
+        if len(unique_months) < train_months_n + calibrate_months_n + 1:
+            logger.error(
+                "rolling_origin needs at least %d calendar months of data (train_months=%d + "
+                "calibrate_months=%d + >=1 test month) but only %d are present (%s). Aborting.",
+                train_months_n + calibrate_months_n + 1, train_months_n, calibrate_months_n,
+                len(unique_months), unique_months,
+            )
+            sys.exit(1)
+        train_month_set = set(unique_months[:train_months_n])
+        calib_month_set = set(unique_months[train_months_n:train_months_n + calibrate_months_n])
+        test_month_set = set(unique_months[train_months_n + calibrate_months_n:])
+        train_idx = [i for i, m in enumerate(month_labels) if m in train_month_set]
+        val_idx = [i for i, m in enumerate(month_labels) if m in calib_month_set]
+        test_idx = [i for i, m in enumerate(month_labels) if m in test_month_set]
+        logger.info(
+            "rolling_origin split: train=%s (%d windows), calibrate=%s (%d windows), test=%s (%d windows).",
+            sorted(train_month_set), len(train_idx), sorted(calib_month_set), len(val_idx),
+            sorted(test_month_set), len(test_idx),
         )
+    else:
+        if split_stratify_by == "month":
+            split_strata = np.array([pd.Timestamp(t).strftime("%Y-%m") for t in window_start_times])
+        elif split_stratify_by == "regime":
+            split_strata = regime_result.labels
+        else:
+            raise ValueError(
+                f"Unknown training.split_stratify_by={split_stratify_by!r} -- expected 'regime', 'month', or 'rolling_origin'."
+            )
 
-    train_idx, val_idx, test_idx = split_indices(
-        len(windows), train_pct=train_pct, val_pct=val_pct, regime_labels=split_strata,
-    )
+        train_idx, val_idx, test_idx = split_indices(
+            len(windows), train_pct=train_pct, val_pct=val_pct, regime_labels=split_strata,
+        )
     logger.info(
         "Split (pre-cleaning): %d train, %d val, %d test windows.",
         len(train_idx), len(val_idx), len(test_idx),
@@ -434,7 +569,14 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
             n_full, len(sensor_columns), n_full,
         )
 
-    # Optional: drop train/val windows touched by a labeled event node (test is left untouched -- it needs real anomalies to evaluate against).
+    def _drop_by_window_mask(subset_windows: list, subset_ids: np.ndarray, exclude_mask: np.ndarray):
+        """Drop entries whose raw-file window_id is True in exclude_mask (indexed by window_id)."""
+        keep = np.array([not exclude_mask[int(wid)] for wid in subset_ids], dtype=bool)
+        kept_windows = [w for w, k in zip(subset_windows, keep) if k]
+        kept_ids = subset_ids[keep] if len(subset_ids) else subset_ids
+        return kept_windows, kept_ids, len(subset_windows) - len(kept_windows)
+
+    # Optional: drop train windows touched by a labeled event node (val/test are left untouched).
     if config.get("preprocessing", {}).get("exclude_event_touched_windows", False):
         if "n_active_nodes" not in df.columns:
             logger.error(
@@ -443,23 +585,50 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
                 "Aborting."
             )
             sys.exit(1)
-        event_touched = compute_event_touched_windows(df, window_size=window_rows)
-
-        def _drop_event_touched(subset_windows: list, subset_ids: np.ndarray):
-            keep = np.array([not event_touched[int(wid)] for wid in subset_ids], dtype=bool)
-            kept_windows = [w for w, k in zip(subset_windows, keep) if k]
-            kept_ids = subset_ids[keep] if len(subset_ids) else subset_ids
-            return kept_windows, kept_ids, len(subset_windows) - len(kept_windows)
-
-        train_windows, train_raw_ids, n_train_dropped = _drop_event_touched(train_windows, train_raw_ids)
-        val_windows, val_raw_ids, n_val_dropped = _drop_event_touched(val_windows, val_raw_ids)
-        logger.info(
-            "Excluded event-touched windows: train %d dropped (%d remain), val %d dropped "
-            "(%d remain). Test left untouched (%d windows).",
-            n_train_dropped, len(train_windows), n_val_dropped, len(val_windows), len(test_windows),
+        event_touch_buffer_hours = config.get("preprocessing", {}).get("event_touch_buffer_hours", 0.0)
+        event_touched = compute_event_touched_windows(
+            df, window_size=window_rows, timestamp_column=ts_col, buffer_hours=event_touch_buffer_hours,
         )
 
-    # Clean -- only train and val (test is deliberately left untouched, see above).
+        train_windows, train_raw_ids, n_train_dropped = _drop_by_window_mask(train_windows, train_raw_ids, event_touched)
+        logger.info(
+            "Excluded event-touched windows: train %d dropped (%d remain). Val (%d) and test (%d) "
+            "left untouched.",
+            n_train_dropped, len(train_windows), len(val_windows), len(test_windows),
+        )
+
+    # Optional: drop train windows where the equipment wasn't fully
+    # running (+ windows shortly after a start) -- see
+    # compute_running_mask_exclusions' docstring. Val/test are left
+    # untouched, same rationale as the event-touched exclusion above.
+    running_mask_cfg = config.get("preprocessing", {}).get("running_mask")
+    if running_mask_cfg:
+        running_columns = running_mask_cfg["columns"]
+        missing = [c for c in running_columns if c not in df.columns]
+        if missing:
+            logger.error(
+                "preprocessing.running_mask.columns includes %s, not present in the input data. Aborting.",
+                missing,
+            )
+            sys.exit(1)
+        running_excluded = compute_running_mask_exclusions(
+            df,
+            running_columns=running_columns,
+            running_thresholds=running_mask_cfg["thresholds"],
+            mode=running_mask_cfg.get("mode", "and"),
+            window_size=window_rows,
+            timestamp_column=ts_col,
+            min_running_pct=running_mask_cfg.get("min_running_pct", 100.0),
+            exclude_after_start_hours=running_mask_cfg.get("exclude_after_start_hours", 1.0),
+        )
+        train_windows, train_raw_ids, n_train_dropped = _drop_by_window_mask(train_windows, train_raw_ids, running_excluded)
+        logger.info(
+            "Excluded not-fully-running windows: train %d dropped (%d remain). Val (%d) and test "
+            "(%d) left untouched.",
+            n_train_dropped, len(train_windows), len(val_windows), len(test_windows),
+        )
+
+    # Clean -- train only (val/calibration and test are deliberately left untouched, see above).
     clean_dir = output_dir / "cleaning"
     clean_dir.mkdir(parents=True, exist_ok=True)
 
@@ -475,33 +644,30 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
         windows=train_windows, regime_result=_regime_result_for(train_idx),
         window_ids=train_raw_ids.tolist(), output_dir=clean_dir / "train_validation", **cleaning_kwargs,
     )
-    val_pipeline_result = run_cleaning_pipeline(
-        windows=val_windows, regime_result=_regime_result_for(val_idx),
-        window_ids=val_raw_ids.tolist(), output_dir=clean_dir / "val_validation", **cleaning_kwargs,
+
+    result = train_pipeline_result
+    removed_pct = (1 - result.cleaned_count / result.original_count) * 100 if result.original_count else 0.0
+    logger.info(
+        "Cleaning (train): %d → %d windows (%.1f%% removed). Val left uncleaned (%d windows).",
+        result.original_count, result.cleaned_count, removed_pct, len(val_windows),
     )
 
-    for split_name, result in [("train", train_pipeline_result), ("val", val_pipeline_result)]:
-        removed_pct = (1 - result.cleaned_count / result.original_count) * 100 if result.original_count else 0.0
-        logger.info(
-            "Cleaning (%s): %d → %d windows (%.1f%% removed)",
-            split_name, result.original_count, result.cleaned_count, removed_pct,
-        )
+    report_path = generate_cleaning_report(
+        pipeline_result=train_pipeline_result,
+        sensor_columns=sensor_columns,
+        equipment_id=f"{equipment_id}_train",
+        output_path=str(clean_dir / "train_cleaning_report.html"),
+    )
+    logger.info("Cleaning report (train): %s", report_path)
 
-    # Report -- one per cleaned split.
-    for split_name, result in [("train", train_pipeline_result), ("val", val_pipeline_result)]:
-        report_path = generate_cleaning_report(
-            pipeline_result=result,
-            sensor_columns=sensor_columns,
-            equipment_id=f"{equipment_id}_{split_name}",
-            output_path=str(clean_dir / f"{split_name}_cleaning_report.html"),
-        )
-        logger.info("Cleaning report (%s): %s", split_name, report_path)
+    def _to_arr(ws: list) -> np.ndarray:
+        return windows_to_numpy(ws) if ws else np.zeros((0, window_rows, len(sensor_columns)), dtype=np.float32)
 
     train_arr = np.array(train_pipeline_result.cleaned_windows)
     train_ids = np.array(train_pipeline_result.cleaned_window_ids)
-    val_arr = np.array(val_pipeline_result.cleaned_windows)
-    val_ids = np.array(val_pipeline_result.cleaned_window_ids)
-    test_arr = windows_to_numpy(test_windows) if test_windows else np.zeros((0, window_rows, len(sensor_columns)), dtype=np.float32)
+    val_arr = _to_arr(val_windows)
+    val_ids = np.array(val_raw_ids)
+    test_arr = _to_arr(test_windows)
     test_ids = np.array(test_ids)
 
     np.save(output_dir / "train_windows.npy", train_arr)
@@ -520,13 +686,14 @@ def step_clean(data_path: str, output_dir: Path, config: dict, equipment_id: str
 
 def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray, sensor_columns: list[str],
                scaler, output_dir: Path, config: dict, train_ids=None, val_ids=None, test_ids=None,
-               data_path: str | None = None, event_labels_path: str | None = None):
+               data_path: str | None = None, event_labels_path: str | None = None,
+               window_index: pd.DataFrame | None = None):
     """Train → compute thresholds + baselines → save artefacts.
 
     train/val/test are expected to already be split (see step_clean) --
-    outlier-removal cleaning was applied only to train/val there; test is
-    deliberately left as whatever the equipment actually did in its held
-    -out window range, so real anomalies survive into it.
+    outlier-removal cleaning was applied only to train there; val
+    (calibration) and test are deliberately left as whatever the equipment
+    actually did, so real anomalies survive into them.
     """
     train_cfg = config.get("training", {})
     thresh_cfg = config.get("thresholds", {})
@@ -566,11 +733,17 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
     # at all -- every metric downstream (precision/recall/PR-AUC) would be
     # degenerate, and "0 false alarms" would look identical to "model works
     # great" and to "there was nothing to detect in the first place".
+    try:
+        run_status = resolve_run_status_config(config.get("data", {}))
+    except ValueError as e:
+        logger.error("%s", e)
+        sys.exit(1)
     if event_labels_path:
         coverage = compute_split_node_coverage(
             event_labels_path, data_path,
             {"train": train_ids, "val": val_ids, "test": test_ids},
             window_size=window_rows,
+            run_status=run_status,
         )
         test_nodes = coverage["test"]["n_active_nodes_full"] + coverage["test"]["n_active_nodes_partial"]
         if test_nodes < 1:
@@ -602,9 +775,19 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
         )
 
     max_hidden_layers = model_cfg.get("max_hidden_layers", 3)
-    hidden_widths = compute_hidden_widths(n_sensors, latent_dim, max_hidden_layers)
+    # hidden_widths_formula: "halving" (default, compute_hidden_widths) or "v2"
+    # (ablation recipe -- see architecture.compute_hidden_widths_v2). "v2" bypasses
+    # max_hidden_layers entirely since it's a fixed two-layer shape, not a
+    # depth-capped funnel.
+    hidden_widths_formula = model_cfg.get("hidden_widths_formula", "halving")
+    if hidden_widths_formula == "v2":
+        hidden_widths = compute_hidden_widths_v2(n_sensors, latent_dim)
+    elif hidden_widths_formula == "halving":
+        hidden_widths = compute_hidden_widths(n_sensors, latent_dim, max_hidden_layers)
+    else:
+        raise ValueError(f"Unknown model.hidden_widths_formula={hidden_widths_formula!r} -- expected 'halving' or 'v2'.")
     arch_str = " → ".join(str(w) for w in [n_sensors, *hidden_widths, latent_dim])
-    logger.info("Architecture: %s (latent)", arch_str)
+    logger.info("Architecture (%s): %s (latent)", hidden_widths_formula, arch_str)
 
     # Early-stopping patience scales modestly with depth and always stays
     # above lr_patience -- patience <= lr_patience would let early stopping
@@ -632,6 +815,7 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
         n_sensors=n_sensors,
         latent_dim=latent_dim,
         max_hidden_layers=max_hidden_layers,
+        hidden_widths=hidden_widths if hidden_widths_formula == "v2" else None,
         dropout=config.get("model", {}).get("dropout", 0.2),
         lr=train_cfg.get("learning_rate", 1e-3),
         weight_decay=train_cfg.get("weight_decay", 1e-5),
@@ -640,6 +824,11 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
         lr_factor=train_cfg.get("lr_scheduler", {}).get("factor", 0.5),
         lr_patience=lr_patience,
         overfit_ratio_threshold=train_cfg.get("overfit_ratio_threshold", 1.5),
+        # batch_size_rows was previously declared in configs/default.yaml but
+        # never actually read anywhere -- TrainConfig always used its
+        # hardcoded default (256) regardless. Wired up here so it takes
+        # effect (needed for the ablation "v2" recipe's batch_size=1024).
+        batch_size=train_cfg.get("batch_size_rows", 256),
         seed=train_cfg.get("seed"),
     )
 
@@ -697,11 +886,45 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
         calibration_source, thresholds["green_yellow"], thresholds["yellow_red"],
     )
 
-    # Sensor baselines from the VAL split -- NOT test. compute_sensor_baselines
-    # wants per-sensor mean reconstruction error under NORMAL operation (used
-    # for ratio-based flagging at inference); val is still outlier-cleaned
-    # (see step_clean), while test now deliberately contains real anomalies,
-    # which would inflate the baseline and make flagging less sensitive.
+    # CUSUM event trigger level h (see alerting.episodes.extract_cusum_events),
+    # calibrated label-free on the same calibration windows, in time order:
+    # the smallest h giving <= events_per_week events there, floored at
+    # min_red_windows x one red window's evidence. Saved in thresholds.json
+    # so every scorer of this model applies the same h.
+    events_cfg = config.get("alerting", {}).get("events", {})
+    window_hours = window_rows * frequency_seconds / 3600
+    calib_ids = val_ids if calibration_source == "val" else train_ids
+    calibration = pd.DataFrame({"window_id": np.asarray(calib_ids, dtype=int), "anomaly_score": training_errors})
+    if window_index is not None:
+        calibration = calibration.merge(window_index, on="window_id", how="left")
+    cusum_kwargs = dict(
+        merge_gap_windows=events_cfg.get("merge_gap_windows", 2),
+        max_gap=pd.Timedelta(minutes=events_cfg.get("max_gap_minutes", window_hours * 60)) if window_index is not None else None,
+    )
+    cusum_h, n_cal_events = calibrate_cusum_h(
+        calibration, thresholds["green_yellow"], thresholds["yellow_red"],
+        events_per_day=events_cfg.get("events_per_week", 3.0) / 7, window_hours=window_hours,
+        min_red_windows=events_cfg.get("min_red_windows", 0.25), **cusum_kwargs,
+    )
+    thresholds.update({
+        "cusum_h": cusum_h,
+        "cusum_events_per_week": events_cfg.get("events_per_week", 3.0),
+        "cusum_min_red_windows": events_cfg.get("min_red_windows", 0.25),
+        "cusum_merge_gap_windows": cusum_kwargs["merge_gap_windows"],
+        "cusum_calibration_events": n_cal_events,
+    })
+    logger.info(
+        "CUSUM event trigger h=%.4f (%.2f red-window equivalents): %d events on %.1f calibration days "
+        "(budget %.1f/week, floor %.2f red windows).",
+        cusum_h, cusum_h / np.log(thresholds["yellow_red"] / thresholds["green_yellow"]), n_cal_events,
+        len(calibration) * window_hours / 24, thresholds["cusum_events_per_week"], thresholds["cusum_min_red_windows"],
+    )
+
+    # Sensor baselines from the VAL (calibration) split -- NOT test.
+    # compute_sensor_baselines gives per-sensor mean reconstruction error,
+    # used for ratio-based flagging at inference. Val is no longer
+    # outlier-cleaned (see step_clean), so this baseline reflects real
+    # running behaviour, anomalies included.
     sensor_baselines = None
     if val_arr is not None and len(val_arr) > 0:
         sensor_baselines = compute_sensor_baselines(model, val_arr, device)
@@ -712,6 +935,8 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
         "n_sensors": n_sensors,
         "latent_dim": latent_dim,
         "max_hidden_layers": max_hidden_layers,
+        "hidden_widths_formula": hidden_widths_formula,
+        "hidden_widths": hidden_widths if hidden_widths_formula == "v2" else None,
         "sensor_columns": sensor_columns,
         "epochs_trained": len(history["train_loss"]),
         "best_epoch": history["best_epoch"],
@@ -724,6 +949,11 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
         "n_test_windows": len(test_arr),
         "threshold_calibration_source": calibration_source,
         "tail_compression_scale": config.get("preprocessing", {}).get("tail_compression_scale"),
+        # Re-applied by score_full_timeline / ground_truth so their window ids
+        # match training's (ids are row positions after this filter).
+        "run_status": run_status,
+        "window_rows": window_rows,
+        "frequency_seconds": frequency_seconds,
     }
 
     # Save artefacts
@@ -763,8 +993,22 @@ def step_train(train_arr: np.ndarray, val_arr: np.ndarray, test_arr: np.ndarray,
 # ── Step 3: Inference on test windows ────────────────────────────────────────
 
 def step_infer(model, scaler, thresholds, sensor_baselines,
-               test_windows, sensor_columns, config):
-    """Run inference on test windows, classify zones, apply persistence."""
+               test_windows, sensor_columns, config,
+               window_ids=None, window_index: pd.DataFrame | None = None, output_dir: Path | None = None,
+               already_scaled: bool = True, tail_compression_scale: float | None = None):
+    """Run inference on test windows, classify zones, apply persistence, and
+    group non-green windows into events.
+
+    An event is a maximal block of consecutive non-green windows (see
+    alerting.episodes.extract_nongreen_events). Consecutiveness needs each
+    window's id (window_ids, aligned with test_windows) and, to break events
+    across run-status stops, its timestamps (window_index: window_id ->
+    window_start/window_end, written by step_clean). Without window_ids the
+    array position is used as the id.
+
+    When output_dir is given, writes inference/test_windows.csv (every
+    window: id, times, score, zone) and inference/test_events.csv.
+    """
     inference_cfg = config.get("inference", {})
     alerting_cfg = config.get("alerting", {}).get("persistence", {})
 
@@ -799,7 +1043,8 @@ def step_infer(model, scaler, thresholds, sensor_baselines,
             max_null_pct=max_null_pct,
             max_consecutive_nulls=max_consecutive_nulls,
             max_null_dominant_sensor_pct=max_null_dominant_sensor_pct,
-            already_scaled=True,
+            already_scaled=already_scaled,
+            tail_compression_scale=tail_compression_scale,
         )
         results.append(result)
 
@@ -838,6 +1083,78 @@ def step_infer(model, scaler, thresholds, sensor_baselines,
         print(f"  Mean score:       {np.mean(scores):.6f}")
     print(f"  Persistence:      {persistence['alert_level'].upper()} — {persistence['reason']}")
 
+    # ── Per-window table + events (blocks of consecutive non-green windows) ──
+    ids = np.asarray(window_ids) if window_ids is not None else np.arange(len(test_windows))
+    window_table = pd.DataFrame({
+        "window_id": ids.astype(int),
+        "anomaly_score": [r.window_score if r.usable else np.nan for r in results],
+        # Unusable windows are counted green for alerting above, but kept
+        # distinct here so they break events instead of silently joining them.
+        "zone": [z if r.usable else None for z, r in zip(zones, results)],
+        "usable": [r.usable for r in results],
+        "sensors_anomalous": [bool(r.sensors_anomalous) if r.usable else None for r in results],
+        "top_sensors": [[c["name"] for c in r.top_contributors] if r.usable else [] for r in results],
+    })
+    if window_index is not None:
+        window_table = window_table.merge(window_index, on="window_id", how="left")
+    else:
+        window_table["window_start"] = pd.NaT
+        window_table["window_end"] = pd.NaT
+    window_table = window_table.sort_values("window_id").reset_index(drop=True)
+
+    has_times = window_table["window_start"].notna().all()
+    window_minutes = config.get("data", {}).get("window_rows", 120) * config.get("data", {}).get("frequency_seconds", 15) / 60
+    max_gap_minutes = config.get("alerting", {}).get("events", {}).get("max_gap_minutes", window_minutes)
+    max_gap = pd.Timedelta(minutes=max_gap_minutes) if has_times else None
+    events = extract_nongreen_events(window_table, max_gap=max_gap)
+    nongreen = window_table[window_table["zone"].isin(["yellow", "red"])]
+
+    print(f"\n  Non-green windows: {len(nongreen)}  (yellow={int((nongreen['zone'] == 'yellow').sum())}, "
+          f"red={int((nongreen['zone'] == 'red').sum())})")
+    print(f"  Non-green blocks:  {len(events)}  (consecutive non-green windows"
+          f"{f', split on gaps > {max_gap_minutes:g} min' if has_times else ', window ids only -- no timestamps'})")
+
+    # CUSUM events (the reported event unit) -- h was calibrated in step_train.
+    cusum_events = None
+    if "cusum_h" in thresholds:
+        events_cfg = config.get("alerting", {}).get("events", {})
+        frequency_seconds = config.get("data", {}).get("frequency_seconds", 15)
+        cusum_events = extract_cusum_events(
+            window_table, thresholds["green_yellow"], thresholds["yellow_red"], thresholds["cusum_h"],
+            merge_gap_windows=thresholds.get("cusum_merge_gap_windows", 2), max_gap=max_gap,
+            split_on_green=events_cfg.get("split_on_green", True),
+            max_row_gap=pd.Timedelta(seconds=frequency_seconds) if events_cfg.get("split_on_time_gap", True) else None,
+        )
+        n_in = int(cusum_events["n_nongreen"].sum()) if len(cusum_events) else 0
+        print(f"  Events (CUSUM):    {len(cusum_events)}  (h={thresholds['cusum_h']:.4f}; covering {n_in} of "
+              f"{len(nongreen)} non-green windows)")
+    else:
+        logger.warning("No cusum_h in thresholds (model predates CUSUM events) -- reporting non-green blocks only.")
+
+    shown = cusum_events if cusum_events is not None else events
+    if len(shown):
+        n_red_events = int((shown["peak_zone"] == "red").sum())
+        print(f"                     {n_red_events} reaching red, {len(shown) - n_red_events} yellow-only; "
+              f"length {shown['n_windows'].min()}–{shown['n_windows'].max()} windows "
+              f"(median {shown['n_windows'].median():g})")
+        print("\n  Largest events:")
+        for _, e in shown.sort_values(["n_windows", "peak_score"], ascending=False).head(5).iterrows():
+            when = f"{e['start']} → {e['end']}" if has_times else f"windows {e['first_window_id']}–{e['last_window_id']}"
+            print(f"    #{e['event_id']:<4d} {when}  {e['n_windows']:3d} win  peak={e['peak_zone']:6s} "
+                  f"score={e['peak_score']:.4f}  sensors={', '.join(e['top_sensors'][:3])}")
+
+    if output_dir is not None:
+        inference_dir = Path(output_dir) / "inference"
+        inference_dir.mkdir(parents=True, exist_ok=True)
+        out_windows = window_table.assign(top_sensors=window_table["top_sensors"].map(",".join))
+        out_windows.to_csv(inference_dir / "test_windows.csv", index=False)
+        events.assign(top_sensors=events["top_sensors"].map(",".join)).to_csv(inference_dir / "test_events.csv", index=False)
+        logger.info("Wrote %s and %s", inference_dir / "test_windows.csv", inference_dir / "test_events.csv")
+        if cusum_events is not None:
+            cusum_events.assign(top_sensors=cusum_events["top_sensors"].map(",".join)).to_csv(
+                inference_dir / "test_cusum_events.csv", index=False)
+            logger.info("Wrote %s", inference_dir / "test_cusum_events.csv")
+
     # Show top contributors from the worst window
     if scores:
         worst_idx = int(np.argmax(scores))
@@ -865,27 +1182,55 @@ def step_infer_only(data_path: str, model_dir: str, output_dir: Path, config: di
     sensor_columns = metadata.get("sensor_columns", [f"sensor_{i}" for i in range(n_sensors)])
 
     # Load data
+    window_ids, window_index = None, None
     if data_path.endswith(".npy"):
-        windows_arr = np.load(data_path)
-        test_windows = windows_arr
+        # Pre-built windows (already scaled) -- no timestamps, so events fall
+        # back to array positions.
+        test_windows = np.load(data_path)
+        already_scaled, tail_compression_scale = True, None
     else:
         df = load_data(data_path, timestamp_column=ts_col)
-        sensor_cols = detect_sensor_columns(df, timestamp_column=ts_col)
-        # Use only columns the model was trained on
-        sensor_cols = [c for c in sensor_cols if c in sensor_columns]
-        scaled = scaler.transform(df[sensor_cols].values)
-        # Construct windows manually
-        window_size = 120
-        n_windows = len(scaled) // window_size
-        test_windows = np.array([
-            scaled[i * window_size:(i + 1) * window_size]
-            for i in range(n_windows)
-        ])
+        # Same run-status filter training used (saved in training_metadata.json);
+        # fall back to this config's data.run_status for older artefacts.
+        if "run_status" in metadata:
+            run_status = metadata["run_status"]
+        else:
+            try:
+                run_status = resolve_run_status_config(config.get("data", {}))
+            except ValueError as e:
+                logger.error("%s", e)
+                sys.exit(1)
+        df, _ = apply_run_status_filter(df, run_status)
+        missing = [c for c in sensor_columns if c not in df.columns]
+        if missing:
+            logger.error("Data is missing sensor column(s) the model was trained on: %s", missing)
+            sys.exit(1)
+        window_rows = metadata.get("window_rows", config.get("data", {}).get("window_rows", 120))
+        windows_meta = construct_windows_with_metadata(
+            df, window_size=window_rows, timestamp_column=ts_col, sensor_columns=sensor_columns,
+        )
+        # Raw (unscaled) windows: infer_window does null handling, then
+        # scaling + tail compression, in the same order as training.
+        straddling = compute_gap_straddling_windows(
+            df, window_size=window_rows, timestamp_column=ts_col,
+            max_gap_minutes=config.get("preprocessing", {}).get("max_window_gap_minutes", 30.0),
+        )
+        windows_meta = [w for w in windows_meta if not straddling[w["window_id"]]]
+        test_windows = np.array([w["data"] for w in windows_meta], dtype=np.float64)
+        window_ids = [w["window_id"] for w in windows_meta]
+        window_index = pd.DataFrame({
+            "window_id": window_ids,
+            "window_start": [w["start_time"] for w in windows_meta],
+            "window_end": [w["end_time"] for w in windows_meta],
+        })
+        already_scaled, tail_compression_scale = False, metadata.get("tail_compression_scale")
 
     logger.info("Loaded %d windows for inference", len(test_windows))
 
     step_infer(model, scaler, thresholds, sensor_baselines,
-               test_windows, sensor_columns, config)
+               test_windows, sensor_columns, config,
+               window_ids=window_ids, window_index=window_index, output_dir=output_dir,
+               already_scaled=already_scaled, tail_compression_scale=tail_compression_scale)
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -959,6 +1304,8 @@ def main():
         train_ids = _load_ids("train", train_arr)
         val_ids = _load_ids("val", val_arr)
         test_ids = _load_ids("test", test_arr)
+        window_index_path = data_dir / "window_index.parquet"
+        window_index = pd.read_parquet(window_index_path) if window_index_path.exists() else None
 
         n_sensors = train_arr.shape[2]
         sensor_columns = [f"sensor_{i}" for i in range(n_sensors)]
@@ -990,21 +1337,25 @@ def main():
             args.data, output_dir, config, args.equipment_id, event_labels_path=args.event_labels,
         )
         scaler = scaler_result.scaler
+        window_index = pd.read_parquet(output_dir / "window_index.parquet")
 
     # Train
     model, thresholds, sensor_baselines, test_arr, sensor_columns = step_train(
         train_arr, val_arr, test_arr, sensor_columns, scaler, output_dir, config,
         train_ids=train_ids, val_ids=val_ids, test_ids=test_ids,
         data_path=args.data, event_labels_path=args.event_labels,
+        window_index=window_index,
     )
 
     # Infer on test windows
     step_infer(model, scaler, thresholds, sensor_baselines,
-               test_arr, sensor_columns, config)
+               test_arr, sensor_columns, config,
+               window_ids=test_ids, window_index=window_index, output_dir=output_dir)
 
     print_banner("Pipeline Complete")
     print(f"  Artefacts:  {output_dir / 'artefacts'}")
     print(f"  Cleaning:   {output_dir / 'cleaning'}")
+    print(f"  Inference:  {output_dir / 'inference'} (test_windows.csv, test_events.csv, test_cusum_events.csv)")
     print(f"  Windows:    {output_dir / 'train_windows.npy'}, {output_dir / 'val_windows.npy'}, {output_dir / 'test_windows.npy'}")
     print()
 
