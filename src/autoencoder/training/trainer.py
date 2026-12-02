@@ -28,7 +28,6 @@ class TrainConfig:
     n_sensors: int
     latent_dim: int         # picked via architecture.pick_latent_dim() (PCA-based) by the caller
     max_hidden_layers: int = 3  # caps encoder/decoder depth -- see architecture.compute_hidden_widths
-    hidden_widths: list[int] | None = None  # overrides compute_hidden_widths entirely when given
     dropout: float = 0.2
     lr: float = 1e-3
     weight_decay: float = 1e-5
@@ -39,6 +38,7 @@ class TrainConfig:
     overfit_ratio_threshold: float = 1.5
     batch_size: int = 256
     seed: int | None = None
+    hidden_widths: list[int] | None = None  # explicit encoder widths; None -> architecture.compute_hidden_widths
 
 
 def train_one_epoch(

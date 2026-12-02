@@ -122,12 +122,10 @@ class Autoencoder(nn.Module):
         self.n_sensors = n_sensors
         self.latent_dim = latent_dim
         self.max_hidden_layers = max_hidden_layers
-        # hidden_widths, when given, overrides compute_hidden_widths' halving
-        # funnel outright -- e.g. the ablation "v2" recipe's
-        # [max(4*latent, n), max(2*latent, n/2)] shape, which isn't a
-        # halving-until-latent funnel at all (its first layer is typically
-        # as wide as the input, not a compression step).
-        widths = hidden_widths if hidden_widths is not None else compute_hidden_widths(n_sensors, latent_dim, max_hidden_layers)
+        # hidden_widths overrides the halving funnel (e.g. [n_sensors, n_sensors // 2]) -- a funnel that halves
+        # straight down to the bottleneck under-fits relative to PCA with the same latent size (protocol_v2, 2026-09-21).
+        # See compute_hidden_widths_v2 for the ablation "v2" recipe [max(4*latent, n), max(2*latent, n/2)].
+        widths = list(hidden_widths) if hidden_widths is not None else compute_hidden_widths(n_sensors, latent_dim, max_hidden_layers)
         self.hidden_widths = widths
 
         encoder_layers: list[nn.Module] = []
